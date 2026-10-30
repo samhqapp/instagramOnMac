@@ -72,16 +72,20 @@ def main() -> int:
     args = parser.parse_args()
     markers = personal_markers()
     failures = []
+    staged_links = set()
     if args.staged:
         result = git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z")
         if result.returncode:
             parser.error("a Git index is required")
         paths = [os.fsdecode(item) for item in result.stdout.split(b"\0") if item]
+        for item in git("ls-files", "--stage", "-z").stdout.split(b"\0"):
+            if item.startswith(b"120000 "):
+                staged_links.add(os.fsdecode(item.split(b"\t", 1)[1]))
     else:
         paths = [str(path.relative_to(ROOT)) for path in ROOT.rglob("*") if ".git" not in path.relative_to(ROOT).parts and (path.is_file() or path.is_symlink())]
     for name in sorted(paths):
         path = ROOT / name
-        if path.is_symlink():
+        if name in staged_links or (not args.staged and path.is_symlink()):
             failures.append((name, "symbolic link"))
             continue
         result = git("show", ":" + name) if args.staged else None
@@ -95,6 +99,15 @@ def main() -> int:
         content = history.stdout.decode("utf-8", "replace")
         if any(marker.casefold() in content.casefold() for marker in markers):
             failures.append((".git history", "local personal identifier in commit metadata"))
+        for line in git("rev-list", "--objects", "--all").stdout.splitlines():
+            object_id, separator, name = line.partition(b" ")
+            if not separator:
+                continue
+            if git("cat-file", "-t", object_id.decode()).stdout.strip() != b"blob":
+                continue
+            result = git("cat-file", "blob", object_id.decode())
+            failures.extend(("history:" + os.fsdecode(name), error)
+                            for error in inspect_file(os.fsdecode(name), result.stdout, markers))
     for name, label in failures:
         print(f"FAIL {name}: {label}")
     if failures:
