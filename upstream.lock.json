@@ -1,0 +1,14 @@
+{
+  "version": "1.0.2303",
+  "commit": "f5338a9dfa901fa78ef0be02d5eb44daaba037e9",
+  "source_url": "https://codeload.github.com/kksimp/Mac.apk/tar.gz/f5338a9dfa901fa78ef0be02d5eb44daaba037e9",
+  "source_sha256": "4a966f589e4cc1e3617a67affb701af84dd97e40ed328d7380317ff25f13ad8f",
+  "release_asset_url": "https://github.com/kksimp/Mac.apk/releases/download/v1.0.2303/macapk.dmg",
+  "release_asset_sha256": "af32b4d7e972f761629549818759cf1866d8f7c3a89b6e96b1bc8de585565d39",
+  "patches": [
+    {
+      "path": "patches/0001-instagram-macos-runtime.patch",
+      "sha256": "768468dc28f3a01627c525452db0499d8cb6cbf3e87d59c67b62abcac6fcbe48"
+    }
+  ]
+}
