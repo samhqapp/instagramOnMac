@@ -102,6 +102,23 @@ public class PreparationContract{
   check(InstagramMediaPreparationCompat.reportFramePresented(cr)&&state()==3,"decoded file latch plus native swap did not grant readiness");
   check(field("statusPanel")==null&&field("previewScrim")==null&&field("timeout")==null,"ready native preview retained waiting UI");
   InstagramMediaPreparationCompat.onRootDetached(cr);camera.release();decoded.release();texture.release();bitmap.recycle();
+  TransparentModalActivity linearActivity=new TransparentModalActivity();top(linearActivity);
+  LinearLayout linearDecor=new LinearLayout(linearActivity);linearDecor.setOrientation(LinearLayout.VERTICAL);
+  FrameLayout content=new FrameLayout(linearActivity);content.setId(android.R.id.content);
+  content.addView(new View(linearActivity),new FrameLayout.LayoutParams(-1,-1));
+  linearDecor.addView(content,new LinearLayout.LayoutParams(-1,-1));
+  var decorField=linearActivity.getWindow().getClass().getDeclaredField("decor");decorField.setAccessible(true);decorField.set(linearActivity.getWindow(),linearDecor);linearDecor.macapkDispatchAttachedToWindow();
+  int widthSpec=View.MeasureSpec.makeMeasureSpec(786,View.MeasureSpec.EXACTLY),heightSpec=View.MeasureSpec.makeMeasureSpec(1702,View.MeasureSpec.EXACTLY);
+  linearDecor.measure(widthSpec,heightSpec);linearDecor.layout(0,0,786,1702);
+  InstagramMediaPreparationCompat.onRootDraw(linearDecor);
+  linearDecor.measure(widthSpec,heightSpec);linearDecor.layout(0,0,786,1702);
+  View linearScrim=(View)field("previewScrim");LinearLayout linearPanel=(LinearLayout)field("statusPanel");
+  check(linearScrim.getParent()==content&&linearScrim.getHeight()==1702,"vertical decor hides preparation scrim");
+  check(linearPanel.getParent()==content&&linearPanel.getHeight()>0&&linearPanel.getBottom()<=1702,"vertical decor hides preparation controls");
+  InstagramMediaPreparationCompat.reportFailure(linearDecor,"synthetic");
+  linearDecor.measure(widthSpec,heightSpec);linearDecor.layout(0,0,786,1702);
+  linearPanel=(LinearLayout)field("statusPanel");check(linearPanel.getHeight()>0,"vertical decor hides failure controls");
+  linearPanel.getChildAt(1).performClick();check(linearActivity.backs==1&&state()==0,"vertical decor Back failed");
   System.out.println("PASS preparation waiting/error/ready/timeout, cancellation, old-root isolation, accessible progress and Back recovery");
  }
 }'''

@@ -30,15 +30,20 @@ public class GalleryContract {
  static void source(MediaPlayer player,String alias)throws Exception{var f=MediaPlayer.class.getDeclaredField("localSource");f.setAccessible(true);f.set(player,alias);}
  static class Signals extends MediaPlayer{PreparationState signal=PreparationState.PREPARING;boolean frame;public PreparationState macapkPreparationState(){return signal;}public boolean macapkHasRenderedVideoFrame(){return frame;}public boolean macapkSourceMatches(String source){return true;}}
  public static void main(String[]args)throws Exception{
-  android.os.Looper.prepareMainLooper();MediaCaptureActivity activity=new MediaCaptureActivity();top(activity);ViewGroup root=(ViewGroup)activity.getWindow().getDecorView();root.layout(0,0,786,1702);root.macapkDispatchAttachedToWindow();
-  X.D3A picker=new X.D3A(activity);root.addView(picker);picker.layout(0,0,786,1702);IgCaptureVideoPreviewView preview=new IgCaptureVideoPreviewView(activity);picker.addView(preview);preview.layout(0,112,786,898);
+  android.os.Looper.prepareMainLooper();MediaCaptureActivity activity=new MediaCaptureActivity();top(activity);
+  LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);FrameLayout content=new FrameLayout(activity);content.setId(android.R.id.content);root.addView(content,new LinearLayout.LayoutParams(-1,-1));
+  var decorField=activity.getWindow().getClass().getDeclaredField("decor");decorField.setAccessible(true);decorField.set(activity.getWindow(),root);
+  int widthSpec=View.MeasureSpec.makeMeasureSpec(786,View.MeasureSpec.EXACTLY),heightSpec=View.MeasureSpec.makeMeasureSpec(1702,View.MeasureSpec.EXACTLY);
+  root.measure(widthSpec,heightSpec);root.layout(0,0,786,1702);root.macapkDispatchAttachedToWindow();
+  X.D3A picker=new X.D3A(activity);content.addView(picker,new FrameLayout.LayoutParams(-1,-1));picker.layout(0,0,786,1702);IgCaptureVideoPreviewView preview=new IgCaptureVideoPreviewView(activity);picker.addView(preview);preview.layout(0,112,786,898);
   Signals player=new Signals();((X.S9Y)preview).A00=player;
   InstagramMediaPreparationCompat.onRootDraw(root);Object gallery=gallery();LinearLayout panel=(LinearLayout)field(gallery,"panel");check(panel!=null,"gallery conversion panel missing behind shadowed float");
   check(((TextView)field(gallery,"message")).getText().toString().contains("40%"),"truthful conversion percentage missing");check(panel.getAccessibilityLiveRegion()==View.ACCESSIBILITY_LIVE_REGION_POLITE,"gallery status accessibility missing");
   check((Long)field(gallery,"deadline")-android.os.SystemClock.uptimeMillis()>600000,"conversion status expires before export budget");
+  root.measure(widthSpec,heightSpec);root.layout(0,0,786,1702);check(panel.getParent()==content&&panel.getHeight()>0&&panel.getBottom()<=1702,"vertical decor hides gallery progress controls");
   picker.layout(0,2000,786,3702);check(picker.isShown(),"offscreen retained fixture unexpectedly hidden");InstagramMediaPreparationCompat.onRootDraw(root);check(field(gallery,"panel")==null,"offscreen retained gallery covered viewport");picker.layout(0,0,786,1702);InstagramMediaPreparationCompat.onRootDraw(root);
   MovCompatibilityCache.snapshot=new MovCompatibilityCache.Snapshot(MovCompatibilityCache.State.READY,1,null);InstagramMediaPreparationCompat.onRootDraw(root);check(((TextView)field(gallery,"message")).getText().toString().contains("Preparing"),"ready cache skipped actual preview preparation");
-  player.signal=MediaPlayer.PreparationState.FAILED;InstagramMediaPreparationCompat.onRootDraw(root);panel=(LinearLayout)field(gallery,"panel");boolean retry=false;for(int i=0;i<panel.getChildCount();i++)if(panel.getChildAt(i) instanceof Button b&&b.getText().toString().equals("Retry")){retry=true;b.performClick();break;}
+  player.signal=MediaPlayer.PreparationState.FAILED;InstagramMediaPreparationCompat.onRootDraw(root);panel=(LinearLayout)field(gallery,"panel");root.measure(widthSpec,heightSpec);root.layout(0,0,786,1702);check(panel.getHeight()>0,"vertical decor hides gallery error controls");boolean retry=false;for(int i=0;i<panel.getChildCount();i++)if(panel.getChildAt(i) instanceof Button b&&b.getText().toString().equals("Retry")){retry=true;b.performClick();break;}
   check(retry&&preview.teardowns==1&&preview.binds==1,"retry did not use declared S9Y teardown and original binding");
   // Genuine per-player attempts: preserve an active same-source preparation,
   // cancel a different source, and permit retry after a terminal failed attempt.

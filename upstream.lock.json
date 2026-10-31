@@ -77,6 +77,10 @@
     {
       "path": "patches/0018-gallery-video-preparation.patch",
       "sha256": "7d3529a6995b1b250ff639b85d57807cc61fca663891c6776a31d061f73b8cf7"
+    },
+    {
+      "path": "patches/0019-visible-media-preparation-status.patch",
+      "sha256": "381eb23d3a38cb9fd9391c7541e8dcc4107812a5bda4afc0a8e6f21068f50697"
     }
   ]
 }
