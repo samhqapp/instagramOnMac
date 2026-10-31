@@ -81,6 +81,10 @@
     {
       "path": "patches/0019-visible-media-preparation-status.patch",
       "sha256": "381eb23d3a38cb9fd9391c7541e8dcc4107812a5bda4afc0a8e6f21068f50697"
+    },
+    {
+      "path": "patches/0020-publish-vulkan-policy-before-guest-load.patch",
+      "sha256": "9e8699665ed36b1442988b254a5bd6a197e0201d2f9e08a4153a42800f27b18b"
     }
   ]
 }
