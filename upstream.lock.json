@@ -109,6 +109,10 @@
     {
       "path": "patches/0026-initialize-angle-thread-before-error-query.patch",
       "sha256": "a380db7273e4b194c929592b3f423a3813a9270ee613a798bc178473aa0d1ddc"
+    },
+    {
+      "path": "patches/0027-adapt-native-guest-external-textures.patch",
+      "sha256": "03e21f921fbfa331be3dcfbb4cb8c405ecdb67ef697d2231ead5a23c5fcdcef9"
     }
   ]
 }
