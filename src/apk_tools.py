@@ -8,6 +8,8 @@ import stat
 import tempfile
 import zipfile
 
+SUPPORTED_VERSION = "445.0.0.45.83"
+
 VERIFIER = """
 import com.android.apksig.ApkVerifier;
 import java.io.File;
@@ -29,10 +31,9 @@ public class PublisherVerifier {
 
 
 def tools(flow):
-    from workflow import REPO, run, Failure
+    from workflow import REPO, run, resolve_jdk
     lock = json.loads((REPO / "tools.lock.json").read_text())
-    if not shutil.which("java") or not shutil.which("javac"):
-        raise Failure("Install JDK 21 to verify Android package signatures.")
+    jdk = resolve_jdk()
     jars = {}
     for name in ("apksig", "aapt2"):
         item = lock[name]
@@ -47,17 +48,17 @@ def tools(flow):
         executable.chmod(0o755)
     source = target / "PublisherVerifier.java"
     stamp = target / "verifier.sha256"
-    identity = hashlib.sha256(VERIFIER.encode() + jars["apksig"].read_bytes()).hexdigest()
+    identity = hashlib.sha256(b"jdk21\0" + VERIFIER.encode() + jars["apksig"].read_bytes()).hexdigest()
     if not stamp.exists() or stamp.read_text() != identity or not (target / "PublisherVerifier.class").exists():
         source.write_text(VERIFIER)
-        run(["javac", "-cp", jars["apksig"], "-d", target, source])
+        run([jdk / "bin/javac", "-cp", jars["apksig"], "-d", target, source])
         stamp.write_text(identity)
     return executable, jars["apksig"], target, lock
 
 
 def metadata(apk, aapt, jar, classes, trusted=None):
-    from workflow import run, Failure, REPO
-    signers = set(run(["java", "-cp", str(jar) + ":" + str(classes), "PublisherVerifier", apk]).splitlines())
+    from workflow import run, Failure, REPO, resolve_jdk
+    signers = set(run([resolve_jdk() / "bin/java", "-cp", str(jar) + ":" + str(classes), "PublisherVerifier", apk]).splitlines())
     if not signers or any(not re.fullmatch(r"[0-9a-f]{64}", signer) for signer in signers):
         raise Failure("APK signature verification did not return a verified signer.")
     if trusted is None:
@@ -71,8 +72,8 @@ def metadata(apk, aapt, jar, classes, trusted=None):
     if fields.get("name") != "com.instagram.android":
         raise Failure("Every APK package must be com.instagram.android.")
     version = fields.get("versionName", "")
-    if not fields.get("versionCode") or (version and not version.startswith("445.")) or (not fields.get("split") and not version.startswith("445.")):
-        raise Failure("This patch set supports Instagram 445 only.")
+    if not fields.get("versionCode") or (version and version != SUPPORTED_VERSION) or (not fields.get("split") and version != SUPPORTED_VERSION):
+        raise Failure("This patch set supports Instagram " + SUPPORTED_VERSION + " only.")
     manifest = run([aapt, "dump", "xmltree", "--file", "AndroidManifest.xml", apk])
     for attribute, key in (("requiredSplitTypes", "_required_types"), ("splitTypes", "_split_types")):
         values = re.findall(r":" + attribute + r'\([^)]*\)="([^"]*)"', manifest)

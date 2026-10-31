@@ -60,6 +60,23 @@ def clean_env():
             if not key.startswith("MACAPK_") or key in ("MACAPK_SIGN_IDENTITY", "MACAPK_JDK", "MACAPK_JDK_HOME")}
 
 
+def resolve_jdk():
+    """Use the same tested JDK for compilation and Android publisher tools."""
+    if os.environ.get("MACAPK_JDK", "21") != "21":
+        raise Failure("This recipe requires JDK 21; MACAPK_JDK must be 21.")
+    explicit = os.environ.get("MACAPK_JDK_HOME") or os.environ.get("JAVA_HOME")
+    home = (Path(explicit) if explicit else Path(os.environ.get("HOMEBREW_PREFIX", "/opt/homebrew")) / "opt/openjdk@21/libexec/openjdk.jdk/Contents/Home").expanduser().absolute()
+    try:
+        version = (home / "release").read_text()
+        valid = re.search(r'^JAVA_VERSION="21(?:\.|\")', version, re.M)
+        valid = valid and all((home / "bin" / tool).is_file() and os.access(home / "bin" / tool, os.X_OK) for tool in ("java", "javac"))
+    except OSError:
+        valid = False
+    if not valid:
+        raise Failure("Install openjdk@21 or set MACAPK_JDK_HOME to a complete JDK 21 home.")
+    return home
+
+
 def require_external(path):
     if platform.system() == "Darwin":
         ancestor = path
@@ -204,7 +221,9 @@ class Workflow:
             except (Failure, ValueError):
                 pass
         identity = self.identity()
-        build_env = dict(clean_env(), MACAPK_NO_BUNDLE_SYNC="1", MACAPK_BUILD_NO_BUNDLE_SYNC="1")
+        jdk = str(resolve_jdk())
+        build_env = dict(clean_env(), MACAPK_NO_BUNDLE_SYNC="1", MACAPK_BUILD_NO_BUNDLE_SYNC="1",
+                         JAVA_HOME=jdk, MACAPK_JDK="21", MACAPK_JDK_HOME=jdk)
         print("Building runtime and launcher in the external cache. Each build step has a 15-minute limit.", flush=True)
         run(["bash", "runtime/scripts/build.sh"], cwd=self.source, env=build_env, label="runtime-build", timeout=900)
         compiled = self.build_swift_products(build_env)
@@ -309,9 +328,10 @@ class Workflow:
         version = tuple(int(part) for part in platform.mac_ver()[0].split(".")[:2])
         if version < (26, 4):
             raise Failure("This runtime requires macOS 26.4 or later.")
-        for tool in ("cmake", "java", "clang", "patch", "codesign", "hdiutil", "ditto"):
+        for tool in ("cmake", "clang", "swiftc", "git", "patch", "file", "install_name_tool", "codesign", "hdiutil", "ditto"):
             if not shutil.which(tool):
                 raise Failure("Missing build tool: " + tool)
+        resolve_jdk()
 
     def verify_apk(self, apk):
         from apk_tools import verify
@@ -467,7 +487,8 @@ def main(argv=None):
             workflow.require_host()
             workflow.check()
             workflow.identity()
-            print("Build tools, " + ("locked upstream pin" if options.locked else "tested latest upstream") + ", and signing configuration are ready.")
+            print("Build tools and " + ("locked upstream pin" if options.locked else "tested latest upstream")
+                  + " are ready. Signing identity metadata is configured; private-key access is checked only during build signing.")
         elif options.command == "update" and options.check:
             workflow.check()
             print("Latest official release matches the tested lock.")

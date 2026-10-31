@@ -1,5 +1,6 @@
 """Exercise workflow safety boundaries without touching installed applications."""
 import argparse
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -74,6 +75,41 @@ class WorkflowTest(unittest.TestCase):
                 self.flow.check()
         request.assert_not_called()
 
+    def fake_jdk(self, home, version="21.0.9"):
+        (home / "bin").mkdir(parents=True)
+        (home / "release").write_text('JAVA_VERSION="' + version + '"\n')
+        for name in ("java", "javac"):
+            binary = home / "bin" / name
+            binary.write_text("owned test fixture")
+            binary.chmod(0o755)
+        return home
+
+    def test_jdk_uses_homebrew_21_without_java_on_path(self):
+        home = self.fake_jdk(self.root / "brew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home")
+        with patch.dict(os.environ, {"HOMEBREW_PREFIX": str(self.root / "brew"), "PATH": ""}, clear=True):
+            self.assertEqual(workflow.resolve_jdk(), home)
+
+    def test_explicit_jdk_precedes_legacy_home_and_rejects_wrong_release(self):
+        home = self.fake_jdk(self.root / "selected")
+        wrong = self.fake_jdk(self.root / "wrong", "25.0.1")
+        with patch.dict(os.environ, {"MACAPK_JDK_HOME": str(home), "JAVA_HOME": str(wrong)}, clear=True):
+            self.assertEqual(workflow.resolve_jdk(), home)
+        with patch.dict(os.environ, {"JAVA_HOME": str(home)}, clear=True):
+            self.assertEqual(workflow.resolve_jdk(), home)
+        for environment in ({"MACAPK_JDK_HOME": str(wrong)}, {"MACAPK_JDK": "25", "MACAPK_JDK_HOME": str(home)}):
+            with self.subTest(environment=list(environment)), patch.dict(os.environ, environment, clear=True), self.assertRaises(workflow.Failure):
+                workflow.resolve_jdk()
+        (home / "bin/javac").unlink()
+        with patch.dict(os.environ, {"MACAPK_JDK_HOME": str(home)}, clear=True), self.assertRaises(workflow.Failure):
+            workflow.resolve_jdk()
+
+    def test_doctor_does_not_claim_private_key_access(self):
+        output = io.StringIO()
+        with patch.object(workflow, "Workflow", return_value=self.flow), patch.object(self.flow, "require_host"), \
+             patch.object(self.flow, "check"), patch.object(self.flow, "identity", return_value="configured label"), contextlib.redirect_stdout(output):
+            self.assertEqual(workflow.main(["doctor", "--locked"]), 0)
+        self.assertIn("private-key access is checked only during build signing", output.getvalue())
+
     def test_latest_requires_digest_and_url(self):
         release = dict(tag_name="v1", assets=[dict(browser_download_url=self.lock["release_asset_url"], digest="sha256:" + "b" * 64)])
         self.assertTrue(workflow.latest_matches(self.lock, release))
@@ -133,10 +169,10 @@ class WorkflowTest(unittest.TestCase):
 
     def test_apk_wrong_package_and_unsupported_version_are_rejected(self):
         self.options.apk_signer_sha256 = "a" * 64
-        with patch.object(workflow, "run", side_effect=["a" * 64, "package: name='another.app' versionName='445.1'"]):
+        with patch.object(workflow, "resolve_jdk", return_value=self.root / "jdk"), patch.object(workflow, "run", side_effect=["a" * 64, "package: name='another.app' versionName='445.1'"]):
             with self.assertRaisesRegex(workflow.Failure, "package"):
                 apk_tools.metadata(Path("unused.apk"), "aapt2", "apksig.jar", self.root, trusted={"a" * 64})
-        with patch.object(workflow, "run", side_effect=["a" * 64, "package: name='com.instagram.android' versionName='446.0' versionCode='1'"]):
+        with patch.object(workflow, "resolve_jdk", return_value=self.root / "jdk"), patch.object(workflow, "run", side_effect=["a" * 64, "package: name='com.instagram.android' versionName='446.0' versionCode='1'"]):
             with self.assertRaisesRegex(workflow.Failure, "445"):
                 apk_tools.metadata(Path("unused.apk"), "aapt2", "apksig.jar", self.root, trusted={"a" * 64})
 
@@ -174,11 +210,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(logs.stat().st_mode & 0o777, 0o700)
 
     def test_untrusted_publisher_is_rejected_before_native_manifest_parser(self):
-        with patch.object(workflow, "run", return_value="b" * 64) as command:
+        with patch.object(workflow, "resolve_jdk", return_value=self.root / "jdk"), patch.object(workflow, "run", return_value="b" * 64) as command:
             with self.assertRaisesRegex(workflow.Failure, "publisher"):
                 apk_tools.metadata(Path("unused.apk"), "aapt2", "apksig.jar", self.root, trusted={"a" * 64})
         self.assertEqual(command.call_count, 1)
-        self.assertEqual(command.call_args.args[0][0], "java")
+        self.assertEqual(command.call_args.args[0][0], self.root / "jdk/bin/java")
 
     def test_install_failure_restores_host_bundle_and_preserves_user_data(self):
         app = Path(self.options.applications) / "Mac.apk.app"

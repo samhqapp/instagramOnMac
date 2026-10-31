@@ -1,5 +1,6 @@
 """Package containers must be complete, consistent, and signed by the publisher."""
 from pathlib import Path
+import hashlib
 import os
 import tempfile
 from types import SimpleNamespace
@@ -34,7 +35,7 @@ class ContainerTest(unittest.TestCase):
         return target
 
     def metadata(self, apk):
-        fields = dict(name="com.instagram.android", versionName="445.0", versionCode="1")
+        fields = dict(name="com.instagram.android", versionName=apk_tools.SUPPORTED_VERSION, versionCode="1")
         if apk.name != "base.apk":
             fields["split"] = "config.xhdpi"
             fields["versionName"] = ""
@@ -62,6 +63,36 @@ class ContainerTest(unittest.TestCase):
             return fields, signers
         with self.assertRaisesRegex(workflow.Failure, "same package"):
             self.verify(package, metadata)
+
+    def test_only_the_exact_tested_base_version_is_accepted(self):
+        for version in ("445.0", "445.0.0.45.82", "445.0.0.45.84", "446.0.0.45.83", ""):
+            with self.subTest(version=version), patch.object(workflow, "resolve_jdk", return_value=self.root / "jdk"), \
+                 patch.object(workflow, "run", side_effect=[self.signer, "package: name='com.instagram.android' versionName='" + version + "' versionCode='1'"]):
+                with self.assertRaisesRegex(workflow.Failure, apk_tools.SUPPORTED_VERSION):
+                    apk_tools.metadata(self.root / "base.apk", "aapt2", "apksig.jar", self.root, trusted={self.signer})
+
+    def test_exact_version_and_versionless_split_use_resolved_java(self):
+        for split in ("", " split='config.arm64_v8a'"):
+            version = "" if split else apk_tools.SUPPORTED_VERSION
+            with self.subTest(split=bool(split)), patch.object(workflow, "resolve_jdk", return_value=self.root / "jdk"), \
+                 patch.object(workflow, "run", side_effect=[self.signer, "package: name='com.instagram.android' versionName='" + version + "' versionCode='1'" + split, ""]) as command:
+                apk_tools.metadata(self.root / "base.apk", "aapt2", "apksig.jar", self.root, trusted={self.signer})
+                self.assertEqual(command.call_args_list[0].args[0][0], self.root / "jdk/bin/java")
+
+    def test_signature_verifier_compiles_with_the_same_resolved_jdk(self):
+        verifier = self.root / "apksig.jar"
+        verifier.write_bytes(b"owned verifier fixture")
+        aapt = self.root / "aapt2.jar"
+        with zipfile.ZipFile(aapt, "w") as archive:
+            archive.writestr("aapt2", b"owned native tool fixture")
+        self.flow.download = lambda url, sha, name: aapt if name == "aapt2.jar" else verifier
+        target = self.root / "apk-tools"
+        target.mkdir()
+        (target / "PublisherVerifier.class").write_bytes(b"previous compiler output")
+        (target / "verifier.sha256").write_text(hashlib.sha256(apk_tools.VERIFIER.encode() + verifier.read_bytes()).hexdigest())
+        with patch.object(workflow, "resolve_jdk", return_value=self.root / "jdk"), patch.object(workflow, "run", return_value="") as command:
+            apk_tools.tools(self.flow)
+        self.assertEqual(command.call_args.args[0][0], self.root / "jdk/bin/javac")
 
     def test_mixed_signers_are_rejected(self):
         package = self.container(["base.apk", "config.xhdpi.apk"])
