@@ -145,6 +145,10 @@
     {
       "path": "patches/0035-honor-existing-browse-test-paths.patch",
       "sha256": "dba3457bc683e7c98717be91bc3b9a5038fb7c7c560fb93c0af8916d7084ddf6"
+    },
+    {
+      "path": "patches/0036-deliver-current-surface-to-late-preview-consumer.patch",
+      "sha256": "b072d86b4e254ac3ec1f74a85b3c878bd0a28c07c9ec08f1f3cda3bcd57fe1ee"
     }
   ]
 }
