@@ -33,6 +33,10 @@
     {
       "path": "patches/0007-browse-only-gallery.patch",
       "sha256": "be0dccd9e77dcce8a252f6ffbe16c55d249f1d3ec40f318df1cd23cfac2383bb"
+    },
+    {
+      "path": "patches/0008-selected-media-mime.patch",
+      "sha256": "fa419f5faf67103111e27941a47a295a89a9422e75c72d8cc63855f476d31756"
     }
   ]
 }

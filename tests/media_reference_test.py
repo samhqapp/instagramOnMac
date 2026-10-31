@@ -31,9 +31,24 @@ public final class SelectedMediaReferenceTest {
  static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
  interface Action {void run()throws Exception;}
  static void denied(Action action)throws Exception{try{action.run();}catch(java.io.IOException|SecurityException expected){return;}throw new AssertionError("write operation succeeded");}
+ static void actualMedium(String appClasses,String alias,String expected)throws Exception{
+  String name="com.instagram.common.gallery.Medium";
+  byte[] raw;try(var jar=new java.util.jar.JarFile(appClasses);var input=jar.getInputStream(jar.getJarEntry(name.replace('.','/')+".class"))){raw=input.readAllBytes();}
+  var rewritten=ClassFileRewriter.maybeRewrite(raw.clone(),name);
+  class Isolated extends ClassLoader{Isolated(){super(SelectedMediaReferenceTest.class.getClassLoader());}Class<?> define(byte[] code){return defineClass(name,code,0,code.length);}}
+  Class<?> medium=new Isolated().define(rewritten.bytes);Object item=medium.getConstructor().newInstance();
+  medium.getField("A0e").set(item,alias);
+  check(expected.equals(medium.getMethod("A03").invoke(item)),"actual selected Medium MIME was not restored");
+  medium.getField("A0e").set(item,"ordinary.mp4");check("video/mp4".equals(medium.getMethod("A03").invoke(item)),"ordinary Medium MIME changed");
+  medium.getField("A0e").set(item,"/dev/fd/999999");check(medium.getMethod("A03").invoke(item)==null,"unknown descriptor gained MIME");
+  String marker="macapkFileExtensionForSelectedData";
+  check(!new String(ClassFileRewriter.maybeRewrite(raw.clone(),"unrelated.Class").bytes,java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker),"unrelated class was patched");
+  byte[] changed=raw.clone();changed[5]^=1;
+  check(!new String(ClassFileRewriter.maybeRewrite(changed,name).bytes,java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker),"changed class fingerprint was patched");
+ }
  public static void main(String[] args)throws Exception{
   System.load(args[0]);System.load(args[1]);Path root=Path.of(args[2]);String phase=args[3];
-  Path original=root.resolve("selected.png");
+  Path original=root.resolve("selected clip ü.PNG");
   if(phase.equals("create")||phase.equals("sibling"))javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3,2,1),"png",original.toFile());
   var held=new ArrayList<java.io.FileInputStream>();
   if(phase.equals("reopen"))for(int i=0;i<24;i++)held.add(new java.io.FileInputStream(original.toFile()));
@@ -98,10 +113,11 @@ public final class SelectedMediaReferenceTest {
   try(var row=resolver.query(item,new String[]{"_data","width","height","mime_type","_display_name"},null,null,null)){
    check(row.moveToFirst(),"selected reference hidden");alias=row.getString(0);
    check(alias.startsWith("/dev/fd/"),"original path exposed instead of read-only alias");
-   check(row.getInt(1)==3&&row.getInt(2)==2&&row.getString(3).equals("image/png")&&row.getString(4).equals("selected.png"),"selected metadata");
+   check(row.getInt(1)==3&&row.getInt(2)==2&&row.getString(3).equals("image/png")&&row.getString(4).equals("selected clip ü.PNG"),"selected metadata");
   }
   Path reference=Path.of(alias);check(reference.toFile().isFile(),"alias is not a regular file to Java");
   check(DocumentPickerHandler.macapkIsSelectedMediaReference(alias),"selected descriptor missing registry membership");
+  if(args.length>4)actualMedium(args[4],alias,"image/png");
   check(Arrays.equals(bytes,Files.readAllBytes(reference)),"alias read changed bytes");
   int anchor=Integer.parseInt(alias.substring(8));check(NativeOs.lseek(anchor,7,0)==7,"could not offset anchor for decode test");
   for(int repeat=0;repeat<3;repeat++){
@@ -146,7 +162,11 @@ def main():
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--jdk-home", required=True, type=Path)
     parser.add_argument("--work-root", required=True, type=Path)
+    parser.add_argument("--app-classes",type=Path,help="Optional public Instagram 445 converted classes.jar")
+    parser.add_argument("--rewriter-source-overlay",action="store_true")
+    parser.add_argument("--built-only",action="store_true",help="Use built runtime JARs without compiling runtime source overlays")
     options = parser.parse_args()
+    if options.built_only and options.rewriter_source_overlay:parser.error("--built-only cannot use a rewriter source overlay")
     source, jdk = options.source.resolve(), options.jdk_home.resolve()
     options.work_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="selected-reference-", dir=options.work_root) as temporary:
@@ -163,20 +183,24 @@ def main():
              "-framework", "AppKit", "-framework", "UniformTypeIdentifiers", "-framework", "AVFoundation",
              "-framework", "CoreMedia", "-framework", "ImageIO", "-lcompression", "-o", root / "picker.dylib"])
         classpath = str(source / "runtime/build/lib/android-framework.jar") + ":" + str(source / "runtime/build/lib/macapk-loader.jar")
+        if options.app_classes:classpath += os.pathsep + str(options.app_classes.resolve())
+        rewriter_sources=[source / "runtime/java/com/macapk/loader/ClassFileRewriter.java"] if options.rewriter_source_overlay else []
+        runtime_sources=[] if options.built_only else [source / "runtime/java" / name for name in
+            ("com/macapk/loader/NativeOs.java","android/provider/MediaStoreProvider.java",
+             "com/macapk/loader/DocumentPickerHandler.java","android/graphics/BitmapFactory.java")]
         run([jdk / "bin/javac", "-cp", classpath, "-d", root / "classes",
-             source / "runtime/java/com/macapk/loader/NativeOs.java", source / "runtime/java/android/provider/MediaStoreProvider.java",
-             source / "runtime/java/com/macapk/loader/DocumentPickerHandler.java", source / "runtime/java/android/graphics/BitmapFactory.java",
-             root / "SelectedMediaReferenceTest.java"])
+             *runtime_sources,*rewriter_sources,root / "SelectedMediaReferenceTest.java"])
         (root / "photos-fixture").mkdir()
         env = dict(os.environ, MACAPK_LOG_LEVEL="99", MACAPK_ANDROID_ROOT=str(root / "android"), MACAPK_MEDIASTORE_ACCESS="0",
                    MACAPK_PHOTOKIT="1", MACAPK_PHOTOKIT_SOURCE_DIR=str(root / "photos-fixture"))
         for phase in ("create", "reopen", "missing", "sibling"):
             if phase == "missing":
-                (root / "data/selected.png").unlink(missing_ok=True)
+                (root / "data/selected clip ü.PNG").unlink(missing_ok=True)
             if phase == "sibling":
                 env["MACAPK_ANDROID_ROOT"] = str(root / "sibling-android")
+            app_args=[options.app_classes.resolve()] if options.app_classes else []
             run([jdk / "bin/java", "-Djava.awt.headless=true", "-cp", str(root / "classes") + ":" + classpath,
-                 "com.macapk.loader.SelectedMediaReferenceTest", root / "sqlite.dylib", root / "picker.dylib", root / "data", phase], env=env)
+                 "com.macapk.loader.SelectedMediaReferenceTest", root / "sqlite.dylib", root / "picker.dylib", root / "data", phase,*app_args], env=env)
 
 
 if __name__ == "__main__":
