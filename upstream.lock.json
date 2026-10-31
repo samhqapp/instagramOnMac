@@ -93,6 +93,10 @@
     {
       "path": "patches/0022-report-reclaimable-available-memory.patch",
       "sha256": "9ab6916cad75da87a44eb030f6fce7aa1db63f0e4723e4eb6cbe89c6d7bb5849"
+    },
+    {
+      "path": "patches/0023-use-prepared-mp4-in-import-model.patch",
+      "sha256": "9356cd5301c5431c8264228538c5641b99567fb542631c19b57a7d281975441b"
     }
   ]
 }
