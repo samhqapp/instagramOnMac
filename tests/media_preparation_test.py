@@ -7,6 +7,11 @@ import subprocess
 import tempfile
 
 SOURCES={
+"com/macapk/loader/CameraBridge.java":r'''package com.macapk.loader;
+public final class CameraBridge {
+ public static long copyLatestArgb(long session,int[] pixels,int[] dims){dims[0]=1;dims[1]=1;pixels[0]=0xff00ff00;return 1234567;}
+ public static long copyLatestRgba(long session,java.nio.ByteBuffer pixels,int[] dims){dims[0]=1;dims[1]=1;return 1234567;}
+}''',
 "fixture/Manager.java":r'''package fixture; public class Manager {
  public final Store A0V=new Store();public Manager(){A0V.A01.add(new X.CXg());}
  public static class Store{public java.util.List<Object>A01=new java.util.ArrayList<>();}
@@ -44,8 +49,11 @@ public class PreparationContract{
  static int state()throws Exception{return (Integer)field("state");}
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  static void top(android.app.Activity a)throws Exception{var f=ActivityHost.class.getDeclaredField("stack");f.setAccessible(true);var q=(java.util.Deque<android.app.Activity>)f.get(null);q.clear();q.push(a);}
- static ViewGroup root(TransparentModalActivity a){ViewGroup r=(ViewGroup)a.getWindow().getDecorView();r.layout(0,0,786,1702);return r;}
+ static ViewGroup root(TransparentModalActivity a){ViewGroup r=(ViewGroup)a.getWindow().getDecorView();r.layout(0,0,786,1702);r.macapkDispatchAttachedToWindow();return r;}
  public static void main(String[]args)throws Exception{
+  java.util.concurrent.atomic.AtomicReference<Throwable> coldError=new java.util.concurrent.atomic.AtomicReference<>();
+  Thread cold=new Thread(()->{try{new android.graphics.SurfaceTexture(false).release();}catch(Throwable error){coldError.set(error);}},"cold-synthetic-texture");cold.start();cold.join(2000);
+  check(!cold.isAlive()&&coldError.get()==null,"background cold texture constructor failed");
   android.os.Looper.prepareMainLooper();TransparentModalActivity a=new TransparentModalActivity();top(a);ViewGroup ar=root(a);
   InstagramMediaPreparationCompat.onRootDraw(new FrameLayout(a));check(state()==0,"unrelated root selected");
   InstagramMediaPreparationCompat.onRootDraw(ar);check(state()==1,"waiting state missing");
@@ -53,6 +61,9 @@ public class PreparationContract{
   check(panel.getAccessibilityLiveRegion()==View.ACCESSIBILITY_LIVE_REGION_POLITE,"status must be a polite live region");
   check(panel.getChildAt(0) instanceof ProgressBar&&((ProgressBar)panel.getChildAt(0)).isIndeterminate(),"waiting spinner missing");
   check(panel.getChildAt(0).getContentDescription()!=null&&panel.getChildAt(1).getContentDescription()!=null,"waiting accessibility labels missing");
+  check(field("previewScrim") instanceof View&&((View)field("previewScrim")).getParent()==ar,"opaque waiting scrim missing");
+  check(panel.getChildAt(2) instanceof Button,"waiting Back missing");
+  InstagramMediaPreparationCompat.reportFramePresented(ar);check(state()==1,"camera swap falsely marked ready");
   Runnable oldTimeout=(Runnable)field("timeout");check(oldTimeout!=null,"waiting timeout missing");
   InstagramMediaPreparationCompat.reportFailure(new FrameLayout(a),"offscreen");check(state()==1,"offscreen error changed state");
   InstagramMediaPreparationCompat.reportFailure(ar,"renderer-internal-detail");check(state()==2&&field("timeout")==null,"known error did not cancel waiting");
@@ -64,8 +75,33 @@ public class PreparationContract{
   oldTimeout.run();InstagramMediaPreparationCompat.reportFramePresented(ar);InstagramMediaPreparationCompat.reportFailure(ar,"old root");InstagramMediaPreparationCompat.onRootDetached(ar);
   check(state()==1&&field("editorRoot")==br,"old-root event or timeout changed new editor");
   ((Runnable)field("timeout")).run();check(state()==2,"bounded timeout did not show error");
-  InstagramMediaPreparationCompat.reportFramePresented(br);check(state()==3&&field("statusPanel")==null&&field("timeout")==null,"owned successful frame did not recover timed-out preparation");
+  check(field("previewScrim")!=null,"failed preview lost opaque scrim");
+  TextureView preview=new TextureView(b);br.addView(preview);preview.layout(0,0,4,4);
+  var texture=new android.graphics.SurfaceTexture(false);preview.setSurfaceTexture(texture);
+  var bitmap=android.graphics.Bitmap.createBitmap(4,4,android.graphics.Bitmap.Config.ARGB_8888);
+  var canvas=new android.graphics.Canvas(bitmap);
+  preview.draw(canvas);check(state()==2,"empty texture falsely marked ready");
+  texture.macapkQueueProducerFrame(new int[]{0xffff0000},1,1,1,null,null,false);
+  texture.macapkLatchBitmap();texture.macapkAttachCameraSource(1,1,1);
+  InstagramMediaPreparationCompat.reportSelectedFrame(preview,texture);check(state()==2,"camera texture falsely marked ready");
+  texture.macapkDetachCameraSource();
+  texture.macapkQueueProducerFrame(new int[]{0xffff0000},1,1,1,null,null,false);
+  preview.draw(canvas);check(state()==3&&field("statusPanel")==null&&field("previewScrim")==null&&field("timeout")==null,"real selected texture frame did not recover timed-out preparation");
+  check(!InstagramMediaPreparationCompat.wantsSelectedFrameHint(),"ready preview kept reflection hot path enabled");
   InstagramMediaPreparationCompat.onRootDetached(br);check(state()==0&&field("editorRoot")==null,"detach did not release state");
+  TransparentModalActivity c=new TransparentModalActivity();top(c);ViewGroup cr=root(c);InstagramMediaPreparationCompat.onRootDraw(cr);
+  check(!InstagramMediaPreparationCompat.reportFramePresented(cr)&&state()==1,"native camera swap granted readiness");
+  texture.macapkQueueProducerFrame(new int[]{0xffff0000},1,1,1,null,null,false);texture.macapkLatchBitmap();
+  check(!InstagramMediaPreparationCompat.reportFramePresented(cr)&&state()==1,"old-root decoded frame granted readiness");
+  var camera=new android.graphics.SurfaceTexture(false);camera.macapkAttachCameraSource(1,1,1);camera.macapkQueueFrame(1234567,null,0);check(camera.macapkLatchBitmap()!=null,"synthetic camera frame did not latch");
+  check(!InstagramMediaPreparationCompat.reportFramePresented(cr)&&state()==1,"real camera latch granted readiness");
+  var decoded=new android.graphics.SurfaceTexture(false);decoded.macapkQueueProducerFrame(new int[]{0xffff0000},1,1,1,null,null,true);check(decoded.macapkLatchBitmap()!=null,"premultiplied producer did not latch");
+  check(!InstagramMediaPreparationCompat.reportFramePresented(cr)&&state()==1,"GL producer latch granted readiness");
+  decoded.macapkQueueProducerFrame(new int[]{0xff0000ff},1,1,1,null,null,false);check(decoded.macapkLatchBitmap()!=null,"decoded file frame did not latch");
+  check(state()==1,"file latch alone granted native presentation");
+  check(InstagramMediaPreparationCompat.reportFramePresented(cr)&&state()==3,"decoded file latch plus native swap did not grant readiness");
+  check(field("statusPanel")==null&&field("previewScrim")==null&&field("timeout")==null,"ready native preview retained waiting UI");
+  InstagramMediaPreparationCompat.onRootDetached(cr);camera.release();decoded.release();texture.release();bitmap.recycle();
   System.out.println("PASS preparation waiting/error/ready/timeout, cancellation, old-root isolation, accessible progress and Back recovery");
  }
 }'''
@@ -81,7 +117,8 @@ def main():
         for name,code in SOURCES.items():
             f=root/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(code);files.append(str(f))
         cp=os.pathsep.join(str(a.source/"runtime/build/lib"/n)for n in("android-framework.jar","macapk-loader.jar"))
-        if a.source_overlay:files.append(str(a.source/"runtime/java/com/macapk/loader/InstagramMediaPreparationCompat.java"))
+        if a.source_overlay:
+            files.extend(str(a.source/"runtime/java"/name)for name in("com/macapk/loader/InstagramMediaPreparationCompat.java","android/view/TextureView.java","android/graphics/SurfaceTexture.java"))
         subprocess.run([str(a.jdk_home/"bin/javac"),"-cp",cp,"-d",str(root),*files],check=True,timeout=30)
         subprocess.run([str(a.jdk_home/"bin/java"),"-Djava.awt.headless=true","-cp",str(root)+os.pathsep+cp,"fixture.PreparationContract"],check=True,timeout=15,env=dict(os.environ,MACAPK_LOG_LEVEL="99"))
 

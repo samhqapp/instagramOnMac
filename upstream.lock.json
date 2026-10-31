@@ -57,6 +57,10 @@
     {
       "path": "patches/0013-selected-content-uri-metadata.patch",
       "sha256": "41a1753b6a9bc6a6a3984c352879ef2a49cda68a37ab102893c4ee31c796dd8c"
+    },
+    {
+      "path": "patches/0014-selected-media-readiness.patch",
+      "sha256": "e2f569fc2cdff97c02dba0d19534fdb8cd94e9c6714c803af9efb1e4a19fdbb0"
     }
   ]
 }
