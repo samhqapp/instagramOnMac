@@ -117,6 +117,10 @@
     {
       "path": "patches/0028-preserve-fractional-layout-dimensions.patch",
       "sha256": "91010bb27d4b6ca1408f3a56038f7cb8bddfb14639e2ce46d45af8d1dd0e5b80"
+    },
+    {
+      "path": "patches/0029-preserve-integer-offset-defaults.patch",
+      "sha256": "1b9f561a3b0b4acdcc646898d8bdcc048b8a6a328dc010d4536e00838197c523"
     }
   ]
 }

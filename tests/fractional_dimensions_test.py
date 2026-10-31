@@ -37,6 +37,7 @@ public class DimensionContract{
    var lp=((ViewGroup)view).getChildAt(0).getLayoutParams();check(lp.width==sizes[i]&&lp.height==sizes[i],"XML layout dimensions wrong: "+values[i]);
   }
   TypedArray absent=new TypedArray(r,new int[]{android.R.attr.layout_height});check(absent.getDimensionPixelSize(0,37)==37&&absent.getDimensionPixelOffset(0,37)==37,"missing dimension changed default");
+  for(int fallback:new int[]{16777217,-16777217,Integer.MAX_VALUE,Integer.MIN_VALUE})check(absent.getDimensionPixelOffset(0,fallback)==fallback,"missing pixel offset lost integer precision");
   for(String value:new String[]{"match_parent","fill_parent","-1","wrap_content","-2","0"}){
    ViewGroup group=(ViewGroup)inflate(c,"<FrameLayout xmlns:android='http://schemas.android.com/apk/res/android'><View android:layout_width='"+value+"' android:layout_height='"+value+"'/></FrameLayout>");
    int expected=value.equals("wrap_content")||value.equals("-2")?-2:value.equals("0")?0:-1;var lp=group.getChildAt(0).getLayoutParams();check(lp.width==expected&&lp.height==expected,"layout enum or zero changed: "+value);
