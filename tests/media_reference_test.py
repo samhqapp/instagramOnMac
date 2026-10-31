@@ -16,6 +16,15 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
 }
 '''
 
+METADATA_STUB = r'''package com.facebook.ffmpeg;
+public final class FFMpegMediaMetadataRetriever {
+ public byte[] bytes;public static volatile boolean fail;
+ private void nativeInit(String path)throws java.io.IOException {
+  if(fail)throw new java.io.IOException("owned metadata failure");
+  try(var input=new java.io.FileInputStream(path)){bytes=input.readAllBytes();}
+ }
+}'''
+
 JAVA = r'''
 package com.macapk.loader;
 import android.content.*;
@@ -45,6 +54,43 @@ public final class SelectedMediaReferenceTest {
   check(!new String(ClassFileRewriter.maybeRewrite(raw.clone(),"unrelated.Class").bytes,java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker),"unrelated class was patched");
   byte[] changed=raw.clone();changed[5]^=1;
   check(!new String(ClassFileRewriter.maybeRewrite(changed,name).bytes,java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker),"changed class fingerprint was patched");
+ }
+ static void selectedMetadata(String appClasses,Uri uri,String alias,Path original)throws Exception{
+  check(alias.equals(MediaStoreProvider.macapkSelectedPathForUri(uri)),"selected URI did not resolve to read-only alias");
+  long selectedId=ContentUris.parseId(uri);
+  for(String wrong:new String[]{"content://media/external/video/media/"+selectedId,"content://media/internal/images/media/"+selectedId,"content://media/unknown/images/media/"+selectedId}){
+   Uri value=Uri.parse(wrong);check(Objects.equals(value.getPath(),MediaStoreProvider.macapkSelectedPathForUri(value)),"wrong collection or volume resolved selected row");
+  }
+  for(String other:new String[]{"content://other/external/video/media/1","content://media/external/video/media/99999999","file:///ordinary.mov","content://media/external/video/thumbnails/1"}){
+   Uri value=Uri.parse(other);check(Objects.equals(value.getPath(),MediaStoreProvider.macapkSelectedPathForUri(value)),"unselected URI changed");
+  }
+  byte[] expected=Files.readAllBytes(original);
+  int anchor=Integer.parseInt(alias.substring(8));long offset=NativeOs.lseek(anchor,0,1);
+  var tasks=new ArrayList<java.util.concurrent.Callable<Boolean>>();
+  for(int i=0;i<12;i++)tasks.add(()->{var reader=new com.facebook.ffmpeg.FFMpegMediaMetadataRetriever();
+   try{MediaStoreProvider.macapkInitializeSelectedRetriever(reader,alias);}catch(Throwable failure){throw new RuntimeException(failure);}
+   return Arrays.equals(expected,reader.bytes);});
+  var pool=java.util.concurrent.Executors.newFixedThreadPool(4);
+  try{for(var result:pool.invokeAll(tasks))check(result.get(),"metadata initialization shared descriptor cursor");}finally{pool.shutdownNow();}
+  check(NativeOs.lseek(anchor,0,1)==offset,"metadata initialization advanced registry anchor");
+  var ordinary=new com.facebook.ffmpeg.FFMpegMediaMetadataRetriever();
+  try{MediaStoreProvider.macapkInitializeSelectedRetriever(ordinary,original.toString());}catch(Throwable failure){throw new RuntimeException(failure);}
+  check(Arrays.equals(expected,ordinary.bytes),"ordinary native metadata path changed");
+  com.facebook.ffmpeg.FFMpegMediaMetadataRetriever.fail=true;
+  try{MediaStoreProvider.macapkInitializeSelectedRetriever(ordinary,alias);throw new AssertionError("native failure swallowed");}
+  catch(java.io.IOException expectedFailure){check("owned metadata failure".equals(expectedFailure.getMessage()),"native cause changed");}
+  catch(Throwable unexpected){throw new RuntimeException(unexpected);}finally{com.facebook.ffmpeg.FFMpegMediaMetadataRetriever.fail=false;}
+  if(appClasses==null)return;
+  for(String name:new String[]{"X.HBa","com.facebook.ffmpeg.FFMpegMediaMetadataRetriever"}){
+   byte[] raw;try(var jar=new java.util.jar.JarFile(appClasses);var in=jar.getInputStream(jar.getJarEntry(name.replace('.','/')+".class"))){raw=in.readAllBytes();}
+   byte[] patched=ClassFileRewriter.maybeRewrite(raw.clone(),name).bytes;
+   String marker=name.equals("X.HBa")?"macapkSelectedPathForUri":"macapkInitializeSelectedRetriever";
+   check(new String(patched,java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker),"actual metadata callsite not patched");
+   class Verified extends ClassLoader{Verified(){super(SelectedMediaReferenceTest.class.getClassLoader());}Class<?> define(){return defineClass(name,patched,0,patched.length);}}
+   new Verified().define().getDeclaredMethods();
+   check(!new String(ClassFileRewriter.maybeRewrite(raw.clone(),"unrelated.Class").bytes,java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker),"unrelated metadata class changed");
+   raw[5]^=1;check(!new String(ClassFileRewriter.maybeRewrite(raw,name).bytes,java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker),"changed metadata fingerprint patched");
+  }
  }
  public static void main(String[] args)throws Exception{
   System.load(args[0]);System.load(args[1]);Path root=Path.of(args[2]);String phase=args[3];
@@ -117,6 +163,9 @@ public final class SelectedMediaReferenceTest {
   }
   Path reference=Path.of(alias);check(reference.toFile().isFile(),"alias is not a regular file to Java");
   check(DocumentPickerHandler.macapkIsSelectedMediaReference(alias),"selected descriptor missing registry membership");
+  var selectedSnapshot=MediaStoreProvider.macapkSelectedReferenceSnapshot();
+  check(selectedSnapshot.size()==1&&alias.equals(selectedSnapshot.get((int)android.content.ContentUris.parseId(item))),"gallery snapshot did not contain only the current selected reference");
+  selectedMetadata(args.length>4?args[4]:null,item,alias,original);
   if(args.length>4)actualMedium(args[4],alias,"image/png");
   check(Arrays.equals(bytes,Files.readAllBytes(reference)),"alias read changed bytes");
   int anchor=Integer.parseInt(alias.substring(8));check(NativeOs.lseek(anchor,7,0)==7,"could not offset anchor for decode test");
@@ -173,6 +222,7 @@ def main():
         root = Path(temporary)
         (root / "bridge.mm").write_text(BRIDGE)
         (root / "SelectedMediaReferenceTest.java").write_text(JAVA)
+        (root / "FFMpegMediaMetadataRetriever.java").write_text(METADATA_STUB)
         (root / "classes").mkdir()
         (root / "data").mkdir()
         includes = ["-I" + str(jdk / "include"), "-I" + str(jdk / "include/darwin")]
@@ -189,7 +239,7 @@ def main():
             ("com/macapk/loader/NativeOs.java","android/provider/MediaStoreProvider.java",
              "com/macapk/loader/DocumentPickerHandler.java","android/graphics/BitmapFactory.java")]
         run([jdk / "bin/javac", "-cp", classpath, "-d", root / "classes",
-             *runtime_sources,*rewriter_sources,root / "SelectedMediaReferenceTest.java"])
+             *runtime_sources,*rewriter_sources,root / "SelectedMediaReferenceTest.java",root / "FFMpegMediaMetadataRetriever.java"])
         (root / "photos-fixture").mkdir()
         env = dict(os.environ, MACAPK_LOG_LEVEL="99", MACAPK_ANDROID_ROOT=str(root / "android"), MACAPK_MEDIASTORE_ACCESS="0",
                    MACAPK_PHOTOKIT="1", MACAPK_PHOTOKIT_SOURCE_DIR=str(root / "photos-fixture"))
@@ -199,7 +249,7 @@ def main():
             if phase == "sibling":
                 env["MACAPK_ANDROID_ROOT"] = str(root / "sibling-android")
             app_args=[options.app_classes.resolve()] if options.app_classes else []
-            run([jdk / "bin/java", "-Djava.awt.headless=true", "-cp", str(root / "classes") + ":" + classpath,
+            run([jdk / "bin/java", "--add-opens=java.base/java.io=ALL-UNNAMED", "-Djava.awt.headless=true", "-cp", str(root / "classes") + ":" + classpath,
                  "com.macapk.loader.SelectedMediaReferenceTest", root / "sqlite.dylib", root / "picker.dylib", root / "data", phase,*app_args], env=env)
 
 

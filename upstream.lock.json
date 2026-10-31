@@ -53,6 +53,10 @@
     {
       "path": "patches/0012-selected-gallery-models.patch",
       "sha256": "0782acef72a23f46496e8082c464196a5b43ee4c8421da85527ad5b38ca5776c"
+    },
+    {
+      "path": "patches/0013-selected-content-uri-metadata.patch",
+      "sha256": "41a1753b6a9bc6a6a3984c352879ef2a49cda68a37ab102893c4ee31c796dd8c"
     }
   ]
 }
