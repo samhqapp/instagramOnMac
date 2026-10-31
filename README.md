@@ -1,58 +1,87 @@
 # Instagram on Mac
 
-A source-only recipe that downloads Mac.apk, applies the tested Instagram fixes, builds it, and installs it on an Apple Silicon Mac.
+![Instagram on Mac](assets/cover.svg)
 
-The repository contains no Instagram APK, account data, media, logs, caches, signing keys, or local signing identity. Build output stays on an external drive.
+Build a source-only Mac.apk compatibility runtime for Instagram on Apple Silicon. The recipe downloads the pinned Mac.apk release, applies this repository's tested patches, builds the runtime, and signs it with a local signing identity.
 
-## Install
+> **Experimental prerelease:** The media gallery and import path are under test. Video preview after **Next** can remain blank and can use high CPU. End-to-end posting is not verified. Camera, video-selfie verification, and other Instagram screens are not guaranteed.
 
-Use macOS 26.4 or newer, Xcode Command Line Tools, Python 3, and Homebrew. Install the build dependencies:
+This repository does not include Instagram or Mac.apk application binaries, an Instagram package, account data, signing keys, or a local signing identity. Mac.apk runs Android app code through a native ARM64 compatibility runtime. It is not an Android virtual machine and does not rebuild Instagram's code.
 
-```sh
-brew install cmake openjdk@21 capstone libpng libvpx
-./instagram-on-mac doctor
-./instagram-on-mac install --apk /Volumes/Data/Instagram.xapk
-```
+## Supported setup
 
-Supply a trusted Instagram 445 package outside this repository. Use a complete XAPK when the app needs resource splits. The installer checks the package, version, cryptographic signatures, and pinned publisher certificates before installation.
+- Apple Silicon Mac running macOS 26.4 or newer.
+- Xcode Command Line Tools, Homebrew, Python 3, and JDK 21.
+- CMake, Capstone, libpng, and libvpx for the runtime build.
+- An external drive for downloads, build files, and app data.
+- Instagram 445.0.0.45.83 only. The patch set is tied to the source and Mac.apk release pins in [upstream.lock.json](upstream.lock.json).
+- A local code-signing identity. Set `MACAPK_SIGN_IDENTITY`, or let the build read the signing authority from an existing `/Applications/Mac.apk.app`. Ad-hoc signing is refused. A readable authority name does not prove its private key is available; the build's signing step is the final check.
 
-The scripts download the latest **supported Mac.apk release** from its official GitHub release page. They do not claim to download an official Instagram APK: Meta does not provide a public, credential-free APK download through this recipe. An optional HTTPS `--apk-url` requires a known `--apk-sha256`.
+For a fresh setup, provide a signing certificate and its matching private key through macOS code signing. See [Apple's code-signing guide](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/Procedures/Procedures.html). Set `MACAPK_SIGN_IDENTITY` to the local certificate name before running `doctor` or `install`. The recipe does not create, export, or publish signing keys.
 
-Signing uses `MACAPK_SIGN_IDENTITY`, or the public signing identity of an existing local Mac.apk installation. A fresh installation needs a local signing identity. Keys are never exported or stored here. The scripts refuse ad-hoc signing.
-
-## Update
-
-```sh
-./instagram-on-mac update --check
-./instagram-on-mac update
-```
-
-Close running Mac.apk apps before installation. Updates replace runtime code and keep the existing Instagram data link. They do not uninstall Instagram, reset its data, copy credentials, or log out accounts. No script can prevent Instagram itself from expiring a session.
-
-Runtime updates keep the installed Instagram package. Replacing an existing APK is blocked until its data migration and version-specific patches are verified. A newer upstream release also stops safely until its source pin and patches have been reviewed.
-
-## Build without installing
+Install the build tools:
 
 ```sh
-./instagram-on-mac fetch
-./instagram-on-mac build
-./instagram-on-mac build --dry-run
-./instagram-on-mac build --locked
+xcode-select --install
+brew install cmake openjdk@21 capstone libpng libvpx python
+export PATH="$(brew --prefix openjdk@21)/bin:$PATH"
 ```
 
-Downloads use SHA-256 checks. Source is pinned to an immutable commit. Patches must apply exactly. Builds disable upstream live-bundle synchronization and use two native compile jobs by default. Installation verifies signatures and uses rollback for the host bundle and shared runtime.
+Homebrew's OpenJDK 21 formula is keg-only. The `PATH` line makes `java` and `javac` available to the recipe.
 
-`--locked` reproduces the pinned version even after upstream publishes a newer release; all checksum and signature checks remain active. It cannot be used with `update`. `--rebuild` forces recompilation instead of reusing a verified cached app. Local signatures and build timestamps mean artifacts are not byte-for-byte identical between machines.
+## Quick start
 
-The default work directory is `$AGENT_DATA_DIR/instagramOnMac`, or `/Volumes/External1TB/data/_custom/codex/instagramOnMac` when that variable is unset. Set `INSTAGRAM_ON_MAC_CACHE` or `--cache` to another external-drive directory. Keep this directory outside the repository. `MACAPK_APPDATA_ROOT` can select an external app-data parent for a first installation; existing data links take priority during normal updates.
+Download the trusted Instagram 445.0.0.45.83 package outside this repository. Use a complete XAPK, APKM, or APKS package when the app needs resource splits.
 
-For a first installation, app data defaults to `<external mount>/data/_custom/instagramOnMac/apps`, with support files beside it in `support`. These directories are separate from the build cache and agent workspace. Removing the build cache does not remove app data.
+```sh
+git clone https://github.com/surajmandalcell/instagramOnMac.git
+cd instagramOnMac
+export INSTAGRAM_ON_MAC_CACHE="/Volumes/Data/instagram-on-mac-build"
+./instagram-on-mac doctor --locked
+./instagram-on-mac install --apk "/Volumes/Data/Instagram.xapk" --locked
+```
 
-## Privacy checks
+Replace `/Volumes/Data` with your external drive's mount path. Keep the APK outside the repository.
 
-Media browsing shows only files selected through Browse. It does not scan Photos or other folders. Selected originals stay in place and open through read-only handles; edits must use separate output files. Missing files disappear from the browser without a folder search. Existing imported files remain on disk but are hidden from this selected-file list.
+`--locked` uses the tested upstream pin without checking for a newer release. The recipe still checks its download digests, Instagram package signature, and pinned publisher certificates. The build checks that the signing identity can sign. Do not use an APK from an unknown source. Meta does not provide a public, credential-free APK download through this recipe.
 
-Selected MOV files use a cached MP4 for preview and editing. The cache uses the original file's identity, size, and modification time. Picking the unchanged file again reuses that MP4. Originals stay unchanged.
+`doctor` checks for a configured or existing signing authority name. It cannot confirm that the matching private key is available; only a successful signing step proves that.
+
+## Commands
+
+```sh
+./instagram-on-mac doctor [--locked]
+./instagram-on-mac fetch [--locked]
+./instagram-on-mac build [--dry-run] [--rebuild] [--locked]
+./instagram-on-mac install [--apk PATH] [--apk-url URL --apk-sha256 SHA256] [--locked]
+./instagram-on-mac update [--check]
+```
+
+`update --check` only checks whether the latest Mac.apk release still matches the tested pin. `update` builds and installs the pinned runtime. It stops safely when upstream releases an unreviewed version. `update --locked` is not supported.
+
+`--dry-run` stops before installation. `--rebuild` forces a fresh build. `--cache DIR` and `--appdata-root DIR` choose external storage locations. `--applications DIR` changes the install directory. An `--apk-url` must use HTTPS and requires its matching `--apk-sha256`.
+
+Runtime updates keep the installed Instagram package and its existing data link. The installer does not uninstall Instagram, reset its data, copy credentials, or log accounts out. Replacing an installed APK is blocked until a data migration route is verified. Close Mac.apk and Instagram before installing.
+
+Instagram can expire a session or request a new login. Keeping app data does not prevent those server decisions.
+
+## Data and cache
+
+Build files and downloads stay outside the repository on an external drive. The default cache is under `AGENT_DATA_DIR/instagramOnMac`; if that variable is unset, the recipe uses its external-drive default. Set `INSTAGRAM_ON_MAC_CACHE` or `--cache` to choose another external directory. The cache must stay outside this repository.
+
+For a first install, app data defaults to `instagramOnMac/apps` under the external data root. Mac.apk support files use a sibling `support` directory. Set `MACAPK_APPDATA_ROOT` or `--appdata-root` to choose an external data root. Existing Instagram data links take priority during runtime updates. Ambiguous or system-drive data layouts stop before installation.
+
+The build cache and app data are separate. Removing the build cache does not remove Instagram data.
+
+## Media behavior and limits
+
+The gallery shows files selected with **Browse**. It does not scan Photos or other folders. Selected originals stay in place and are opened read-only. MOV files use a separate cached MP4 for preview and editing; an unchanged source can reuse its cache. Editing writes separate output files.
+
+Video preview after **Next** is not reliable in this prerelease. Do not rely on this build for posting or account verification. Never enter credentials, one-time codes, or identity information into a diagnostic flow.
+
+Mac.apk is not sandboxed from the Mac user's files. Only run APK packages and Mac.apk releases that you trust. See [Mac.apk's security notice](https://github.com/kksimp/Mac.apk#disclaimer).
+
+## Checks
 
 ```sh
 python3 -B scripts/check_privacy.py
@@ -60,14 +89,14 @@ python3 -B scripts/check_privacy.py --staged
 python3 -B -m unittest discover -s tests -p '*test*.py'
 ```
 
-The check rejects generated payloads, media, keys, personal paths, known credential formats, and local personal identifiers. It checks staged content and commit metadata without printing matched values. It reduces mistakes; it is not a proof that arbitrary source code is safe.
+The privacy check rejects app payloads, media, keys, personal paths, local identifiers, and known credential formats. It checks staged content and commit metadata without printing matched values. It reduces mistakes; it cannot prove arbitrary code is safe.
 
-Git history uses a generic local maintainer identity. There is no configured public remote. Review the full staged diff and run the privacy check before committing or sharing changes.
+## Source and license
 
-Mac.apk runs Android code with your Mac user's file access; these scripts do not add a sandbox. Install only publisher-signed packages you trust. See [upstream's security notice](https://github.com/kksimp/Mac.apk#disclaimer).
+Mac.apk source and release pins are listed in [upstream.lock.json](upstream.lock.json). Publisher certificate pins come from [Instagram's Android asset links](https://www.instagram.com/.well-known/assetlinks.json). Tool downloads and their SHA-256 digests are pinned separately in [tools.lock.json](tools.lock.json).
 
-## Sources and license
+The patches derive from [Mac.apk](https://github.com/kksimp/Mac.apk). This recipe and its patches use [AGPL-3.0-only](LICENSE). Upstream copyright, license, trademark, and third-party notices remain with the downloaded source and official app assets.
 
-Mac.apk source and release pins are in [upstream.lock.json](upstream.lock.json). Publisher certificate pins come from [Instagram's official Android app links](https://www.instagram.com/.well-known/assetlinks.json). Tool downloads and their checksums are pinned separately.
+This is an independent project, unaffiliated with Meta, Instagram, or the Mac.apk authors. Instagram and other product names belong to their respective owners. The cover is original vector artwork and contains no app screenshot.
 
-The patches derive from [Mac.apk](https://github.com/kksimp/Mac.apk). This recipe and its patches use [AGPL-3.0-only](LICENSE). Upstream copyright, license, trademark, and third-party notices remain in the downloaded source and official app assets.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to change the recipe and [SECURITY.md](SECURITY.md) to report security issues.
