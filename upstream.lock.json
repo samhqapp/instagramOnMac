@@ -97,6 +97,10 @@
     {
       "path": "patches/0023-use-prepared-mp4-in-import-model.patch",
       "sha256": "9356cd5301c5431c8264228538c5641b99567fb542631c19b57a7d281975441b"
+    },
+    {
+      "path": "patches/0024-keep-native-editor-controls-available.patch",
+      "sha256": "252fe29a56872b1082fd675b6b932ab48360f6c84468e16da73c5b6e56716d2a"
     }
   ]
 }
