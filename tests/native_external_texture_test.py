@@ -43,6 +43,15 @@ void NativeShaderSource(GLuint shader,const std::string& source){
     code = code.replace('using namespace macapk::external_texture;', '#include <cstring>\n#include <vector>\n#include <dlfcn.h>\n' + bridges + '\n' + adapter + '\nusing namespace macapk::external_texture;')
     if not args.unadapted:
         code = code.replace('int main(){try{', 'int main(){try{check(macapk_external_texture_guest_symbol("glShaderSource")==reinterpret_cast<void*>(&__macapk_arm64_glShaderSource),"guest proc lookup bypassed adapter");check(macapk_external_texture_guest_symbol("glUniform1i")==nullptr,"unrelated guest proc was intercepted");')
+        edge = r'''
+  GLuint edge=glCreateShader(GL_FRAGMENT_SHADER);NativeShaderSource(edge,fragment);const GLchar* edgeText=fragment.c_str();
+  __macapk_arm64_glShaderSource(edge,-1,&edgeText,nullptr);std::string edgeOriginal;
+  check(glGetError()==GL_INVALID_VALUE&&OriginalSource(edge,edgeOriginal)&&edgeOriginal==fragment,"invalid negative shader count changed the retained source");
+  __macapk_arm64_glShaderSource(edge,0,&edgeText,nullptr);GLint edgeLength=-1;__macapk_arm64_glGetShaderiv(edge,GL_SHADER_SOURCE_LENGTH,&edgeLength);
+  check(!OriginalSource(edge,edgeOriginal)&&edgeLength<=1,"empty shader replacement retained prior external source");
+  glDeleteShader(edge);
+'''
+        code = code.replace("GLuint fs=shader", edge + "GLuint fs=shader")
     angle = (args.source / "thirdparty/angle-prebuilt").resolve()
     with tempfile.TemporaryDirectory(prefix="native-external-", dir=args.work_root) as temporary:
         root = Path(temporary)

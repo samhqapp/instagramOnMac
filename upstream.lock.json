@@ -113,6 +113,10 @@
     {
       "path": "patches/0027-adapt-native-guest-external-textures.patch",
       "sha256": "03e21f921fbfa331be3dcfbb4cb8c405ecdb67ef697d2231ead5a23c5fcdcef9"
+    },
+    {
+      "path": "patches/0028-preserve-fractional-layout-dimensions.patch",
+      "sha256": "91010bb27d4b6ca1408f3a56038f7cb8bddfb14639e2ce46d45af8d1dd0e5b80"
     }
   ]
 }
