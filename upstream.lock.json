@@ -65,6 +65,10 @@
     {
       "path": "patches/0015-content-media-extractor.patch",
       "sha256": "2b37adaadd87a13c55cdda3e9349a34b36197c1f1881cf4deaa229311e386000"
+    },
+    {
+      "path": "patches/0016-compressed-video-extractor.patch",
+      "sha256": "e0706c640f49358807fac33e607a5c7e6d9e6eb8817d07b614faf6d48b86631b"
     }
   ]
 }
