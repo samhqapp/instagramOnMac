@@ -153,6 +153,10 @@
     {
       "path": "patches/0037-ensure-uninitialized-preview-consumer-on-registration.patch",
       "sha256": "cb64f1263a34bf59c43643bdcafee67aa7d93d03d1f32d4b289599a3ac89e0d2"
+    },
+    {
+      "path": "patches/0038-schedule-view-animation-on-owner-frames.patch",
+      "sha256": "654c9d95cd19b6a9189b904603032adb5f4aa1fabf5556f0db92c3e8b2c7dffd"
     }
   ]
 }
