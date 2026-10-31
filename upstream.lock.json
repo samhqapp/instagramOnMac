@@ -121,6 +121,10 @@
     {
       "path": "patches/0029-preserve-integer-offset-defaults.patch",
       "sha256": "1b9f561a3b0b4acdcc646898d8bdcc048b8a6a328dc010d4536e00838197c523"
+    },
+    {
+      "path": "patches/0030-hide-hidden-native-surface-owners.patch",
+      "sha256": "7bc010dc05ec4b158f77d3024132078e573944a96f0feb12d5db3acfe51cd821"
     }
   ]
 }
