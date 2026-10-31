@@ -45,6 +45,10 @@
     {
       "path": "patches/0010-editor-preparation-status.patch",
       "sha256": "bf2b499b813cc8b1fc79855dfab380366d7c6bed99b72ab03a6c3d9d0d430c14"
+    },
+    {
+      "path": "patches/0011-compact-creation-mode-bar.patch",
+      "sha256": "0f3c42d444a0fa1250a83b8d78a1714bd0a95afca9fcc08e9deff8c948931aa4"
     }
   ]
 }
