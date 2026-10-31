@@ -15,6 +15,11 @@ spec.loader.exec_module(privacy)
 
 
 class PrivacyTests(unittest.TestCase):
+    def test_only_the_public_destination_is_exempt_from_personal_markers(self):
+        account = privacy.PUBLIC_REPOSITORY.split("/")[-2]
+        self.assertFalse(privacy.inspect_file("README.md", (privacy.PUBLIC_REPOSITORY + "/releases").encode(), {account}))
+        self.assertTrue(privacy.inspect_file("README.md", (privacy.PUBLIC_REPOSITORY + " private account: " + account).encode(), {account}))
+
     def test_public_cover_accepts_only_inert_vector_art(self):
         svg = b'<svg xmlns="http://www.w3.org/2000/svg"><text x="0">Source only</text></svg>'
         self.assertFalse(privacy.inspect_file("assets/cover.svg", svg, set()))

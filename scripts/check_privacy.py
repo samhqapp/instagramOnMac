@@ -18,6 +18,7 @@ FORBIDDEN_SUFFIXES = {".apk", ".apkm", ".apks", ".xapk", ".ipa", ".dmg", ".jar",
 ALLOWED_SUFFIXES = {".py", ".sh", ".md", ".json", ".txt", ".patch", ".diff", ".yml", ".yaml"}
 ALLOWED_NAMES = {".gitignore", ".gitattributes", "instagram-on-mac", "LICENSE"}
 PUBLIC_COVER = "assets/cover.svg"
+PUBLIC_REPOSITORY = "https://github.com/surajmandalcell/instagramOnMac"
 PATTERNS = {
     "private key": re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----"),
     "access token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16})\b"),
@@ -81,7 +82,9 @@ def inspect_file(path: str, data: bytes, markers: set[str]) -> list[str]:
     for label, pattern in PATTERNS.items():
         if pattern.search(content):
             errors.append(label)
-    if any(marker.casefold() in content.casefold() for marker in markers):
+    # The public destination is intentional; account identifiers elsewhere are still rejected.
+    private_content = content.replace(PUBLIC_REPOSITORY, "https://github.com/public/project")
+    if any(marker.casefold() in private_content.casefold() for marker in markers):
         errors.append("local personal identifier")
     return errors
 
