@@ -17,6 +17,10 @@
     {
       "path": "patches/0003-scope-media-policy.patch",
       "sha256": "343cf9a260554efebc1ac04365592492dc9df56063ae5d1cd1c78084308157dc"
+    },
+    {
+      "path": "patches/0004-editor-sqlite-transactions.patch",
+      "sha256": "7d93d491eb8b6bf3b1cb362d59ebc34111b24523a23312d72b04b5068ed20f6b"
     }
   ]
 }
