@@ -29,6 +29,10 @@
     {
       "path": "patches/0006-camera-jpeg-delivery.patch",
       "sha256": "cb2c1692b039da254fff12bb9e23902bb457a08f922637f0e5c749edff6f2b3b"
+    },
+    {
+      "path": "patches/0007-browse-only-gallery.patch",
+      "sha256": "be0dccd9e77dcce8a252f6ffbe16c55d249f1d3ec40f318df1cd23cfac2383bb"
     }
   ]
 }
