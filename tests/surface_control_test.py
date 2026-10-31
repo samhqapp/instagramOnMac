@@ -14,7 +14,8 @@ public class SurfaceControlContract {
  static void field(Class<?> type,Object instance,String name,Object value)throws Exception{var f=type.getDeclaredField(name);f.setAccessible(true);f.set(instance,value);}
  static class Stop extends RuntimeException{}
  public static void main(String[] args)throws Exception{
-  SurfaceView view=(SurfaceView)blank(SurfaceView.class);
+  new Surface().macapkNoteNativeWindowConsumer();check(SurfaceView.macapkNativeWindowLayerZ()==0,"legacy null changed initial policy");
+  SurfaceView view=(SurfaceView)blank(SurfaceView.class);field(View.class,view,"macapkAttached",true);
   var hc=Class.forName("android.view.SurfaceView$SurfaceHolderImpl").getDeclaredConstructor(SurfaceView.class);hc.setAccessible(true);SurfaceHolder holder=(SurfaceHolder)hc.newInstance(view);field(SurfaceView.class,view,"holder",holder);
   SurfaceControl control=view.getSurfaceControl();Surface first=new Surface(control),second=new Surface(control);
   check(first.macapkGetOwnerSurfaceView()==view,"lost SurfaceView producer owner");first.release();check(second.isValid()&&holder.getSurface().isValid(),"release closed another handle");
@@ -23,6 +24,11 @@ public class SurfaceControlContract {
   standaloneSurface.macapkNoteNativeWindowConsumer();SurfaceControl.Transaction transaction=new SurfaceControl.Transaction().reparent(standalone,control);check(standaloneSurface.macapkGetOwnerSurfaceView()==null,"reparent applied before transaction");transaction.apply();check(standaloneSurface.macapkGetOwnerSurfaceView()==view,"actual factory producer did not acquire parent owner");
   var nativeOwner=SurfaceView.class.getDeclaredField("sNativeWindowOwner");nativeOwner.setAccessible(true);check(((java.lang.ref.WeakReference<?>)nativeOwner.get(null)).get()==view,"previous native consumer missed reparent");
   new SurfaceControl.Transaction().reparent(standalone,null).apply();check(standaloneSurface.macapkGetOwnerSurfaceView()==null,"detached producer retained stale owner");
+  check(SurfaceView.macapkNativeWindowLayerZ()==-1,"visible old owner remained published after detach");
+  SurfaceView other=(SurfaceView)blank(SurfaceView.class);field(View.class,other,"macapkAttached",true);SurfaceControl otherRoot=new SurfaceControl.Builder().setLocalOwnerView(other).build();SurfaceControl newer=new SurfaceControl.Builder().setParent(otherRoot).build();new Surface(newer).macapkNoteNativeWindowConsumer();check(SurfaceView.macapkNativeWindowLayerZ()==1,"new owner was not visible");
+  new SurfaceControl.Transaction().reparent(standalone,null).apply();standalone.release();check(SurfaceView.macapkNativeWindowLayerZ()==1&&((java.lang.ref.WeakReference<?>)nativeOwner.get(null)).get()==other,"old control hid newer owner");
+  Surface lateSurface=new Surface(newer);SurfaceControl.Transaction lateReparent=new SurfaceControl.Transaction().reparent(newer,control);newer.release();check(SurfaceView.macapkNativeWindowLayerZ()==-1,"current control release did not hide layer");lateSurface.macapkNoteNativeWindowConsumer();lateReparent.apply();check(SurfaceView.macapkNativeWindowLayerZ()==-1,"late consumer or transaction revived released control");
+  var legacy=SurfaceView.class.getDeclaredMethod("macapkNoteNativeWindowOwner",SurfaceView.class);legacy.setAccessible(true);legacy.invoke(null,view);newer.release();check(SurfaceView.macapkNativeWindowLayerZ()==1,"old control cleared legacy owner");legacy.invoke(null,new Object[]{null});check(SurfaceView.macapkNativeWindowLayerZ()==1,"legacy null changed policy");
   control.release();check(second.isValid(),"control release invalidated retained surface");try{new Surface(control);throw new AssertionError("released control accepted");}catch(IllegalArgumentException expected){}
   try{new Surface((SurfaceControl)null);throw new AssertionError("null accepted");}catch(IllegalArgumentException expected){}
   Class<?> listener=Class.forName("X.1rU"),base=listener.getSuperclass(),options=Class.forName("X.1Xb"),sink=Class.forName("X.nuJ");Object callback=blank(listener);

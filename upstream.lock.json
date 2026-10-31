@@ -133,6 +133,10 @@
     {
       "path": "patches/0032-bind-surfaces-to-surface-control-producers.patch",
       "sha256": "3087dee80fc31cac8ed6f958651ac5eb70340b8aa36fbd300770bb5bd06a30a8"
+    },
+    {
+      "path": "patches/0033-hide-detached-control-with-owner-token.patch",
+      "sha256": "7acae9db89ca8f1ddcdb38941ca2a9da6b42dfc7ac1f14bd5fb3a9f454dae0b7"
     }
   ]
 }
