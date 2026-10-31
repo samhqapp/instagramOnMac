@@ -13,6 +13,10 @@
     {
       "path": "patches/0002-selected-media-and-editor.patch",
       "sha256": "e9ba2f3b9eb45fa60e74166f8432e375ece2e13399e5d3d6393d70d45fba95d7"
+    },
+    {
+      "path": "patches/0003-scope-media-policy.patch",
+      "sha256": "343cf9a260554efebc1ac04365592492dc9df56063ae5d1cd1c78084308157dc"
     }
   ]
 }

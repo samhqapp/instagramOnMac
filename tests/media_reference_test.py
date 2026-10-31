@@ -34,12 +34,12 @@ public final class SelectedMediaReferenceTest {
  public static void main(String[] args)throws Exception{
   System.load(args[0]);System.load(args[1]);Path root=Path.of(args[2]);String phase=args[3];
   Path original=root.resolve("selected.png");
-  if(phase.equals("create"))javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3,2,1),"png",original.toFile());
+  if(phase.equals("create")||phase.equals("sibling"))javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3,2,1),"png",original.toFile());
   var held=new ArrayList<java.io.FileInputStream>();
   if(phase.equals("reopen"))for(int i=0;i<24;i++)held.add(new java.io.FileInputStream(original.toFile()));
   var resolver=new ContentResolver();
   Context context=new Context(){
-   public String getPackageName(){return "org.macapk.synthetic";}
+   public String getPackageName(){return phase.equals("sibling")?"org.macapk.synthetic":"com.instagram.android";}
    public Resources getResources(){return new Resources(null,null,null);}
    public android.content.res.AssetManager getAssets(){return null;}
    public Context getApplicationContext(){return this;}
@@ -51,6 +51,27 @@ public final class SelectedMediaReferenceTest {
   };
   var provider=new MediaStoreProvider();var info=new ProviderInfo();info.authority=MediaStore.AUTHORITY;
   provider.attachInfo(context,info);check(provider.onCreate(),"provider initialization");ContentProviderRegistry.register(info.authority,provider);
+  var databaseField=MediaStoreProvider.class.getDeclaredField("mDb");databaseField.setAccessible(true);
+  var policyDatabase=(SQLiteDatabase)databaseField.get(provider);
+  try(var tables=policyDatabase.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='macapk_photos'",null)){
+   check((tables.getCount()>0)==phase.equals("sibling"),"PhotoKit package schema scope");
+  }
+  if(phase.equals("sibling")){
+   Path external=android.os.Environment.getExternalStorageDirectory().toPath();Files.createDirectories(external.resolve("DCIM"));
+   Path library=external.resolve("DCIM/library.png");Files.copy(original,library);
+   Uri found=null;long deadline=System.nanoTime()+3_000_000_000L;
+   while(found==null&&System.nanoTime()<deadline){
+    try(var cursor=resolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,new String[]{"_id","_data"},null,null,null)){
+     while(cursor.moveToNext())if(library.toString().equals(cursor.getString(1)))found=ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,cursor.getLong(0));
+    }
+    if(found==null)Thread.sleep(10);
+   }
+   check(found!=null,"unrelated app lost normal library scan/query");
+   try(var stream=resolver.openInputStream(found)){check(Arrays.equals(Files.readAllBytes(original),stream.readAllBytes()),"unrelated app normal reader failed");}
+   try(var descriptor=resolver.openFileDescriptor(found,"rw")){check(descriptor!=null,"unrelated app permitted write mode changed");}
+   check("image/png".equals(resolver.getType(found)),"unrelated app MIME changed");
+   provider.shutdown();System.out.println("PASS: unrelated app keeps library scan/query, PhotoKit policy, normal read/write open and MIME");return;
+  }
   if(phase.equals("missing")){
    try(var cursor=resolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,new String[]{"_id"},null,null,null)){check(cursor.getCount()==0,"missing reference remained visible");}
    provider.shutdown();System.out.println("PASS: missing reference hidden without scanning");return;
@@ -146,10 +167,14 @@ def main():
              source / "runtime/java/com/macapk/loader/NativeOs.java", source / "runtime/java/android/provider/MediaStoreProvider.java",
              source / "runtime/java/com/macapk/loader/DocumentPickerHandler.java", source / "runtime/java/android/graphics/BitmapFactory.java",
              root / "SelectedMediaReferenceTest.java"])
-        env = dict(os.environ, MACAPK_LOG_LEVEL="99", MACAPK_ANDROID_ROOT=str(root / "android"), MACAPK_MEDIASTORE_ACCESS="0")
-        for phase in ("create", "reopen", "missing"):
+        (root / "photos-fixture").mkdir()
+        env = dict(os.environ, MACAPK_LOG_LEVEL="99", MACAPK_ANDROID_ROOT=str(root / "android"), MACAPK_MEDIASTORE_ACCESS="0",
+                   MACAPK_PHOTOKIT="1", MACAPK_PHOTOKIT_SOURCE_DIR=str(root / "photos-fixture"))
+        for phase in ("create", "reopen", "missing", "sibling"):
             if phase == "missing":
                 (root / "data/selected.png").unlink(missing_ok=True)
+            if phase == "sibling":
+                env["MACAPK_ANDROID_ROOT"] = str(root / "sibling-android")
             run([jdk / "bin/java", "-Djava.awt.headless=true", "-cp", str(root / "classes") + ":" + classpath,
                  "com.macapk.loader.SelectedMediaReferenceTest", root / "sqlite.dylib", root / "picker.dylib", root / "data", phase], env=env)
 
