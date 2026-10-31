@@ -41,6 +41,10 @@
     {
       "path": "patches/0009-external-video-textures.patch",
       "sha256": "ceb54e23683588ff86adf0f7923fd4712a9f45fea60da464e87ed8991bad08de"
+    },
+    {
+      "path": "patches/0010-editor-preparation-status.patch",
+      "sha256": "bf2b499b813cc8b1fc79855dfab380366d7c6bed99b72ab03a6c3d9d0d430c14"
     }
   ]
 }
