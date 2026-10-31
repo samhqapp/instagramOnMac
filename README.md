@@ -50,6 +50,8 @@ For a first installation, app data defaults to `<external mount>/data/_custom/in
 
 ## Privacy checks
 
+Media browsing shows only files selected through Browse. It does not scan Photos or other folders. Selected originals stay in place and open through read-only handles; edits must use separate output files. Missing files disappear from the browser without a folder search. Existing imported files remain on disk but are hidden from this selected-file list.
+
 ```sh
 python3 -B scripts/check_privacy.py
 python3 -B scripts/check_privacy.py --staged

@@ -1,0 +1,158 @@
+"""Headless selected-media provider and Darwin read-only alias contract."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+BRIDGE = r'''
+#include <jni.h>
+namespace macapk { void RegisterDocumentPickerMethods(JNIEnv*); namespace osnative { void RegisterNativeOsMethods(JNIEnv*); } }
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+ JNIEnv* env=nullptr;
+ if(vm->GetEnv((void**)&env,JNI_VERSION_21)!=JNI_OK)return JNI_ERR;
+ macapk::RegisterDocumentPickerMethods(env); macapk::osnative::RegisterNativeOsMethods(env);
+ return JNI_VERSION_21;
+}
+'''
+
+JAVA = r'''
+package com.macapk.loader;
+import android.content.*;
+import android.content.pm.ProviderInfo;
+import android.content.res.Resources;
+import android.database.sqlite.SQLiteDatabase;
+import android.net.Uri;
+import android.provider.*;
+import android.os.ParcelFileDescriptor;
+import java.nio.file.*;
+import java.util.*;
+public final class SelectedMediaReferenceTest {
+ static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
+ interface Action {void run()throws Exception;}
+ static void denied(Action action)throws Exception{try{action.run();}catch(java.io.IOException|SecurityException expected){return;}throw new AssertionError("write operation succeeded");}
+ public static void main(String[] args)throws Exception{
+  System.load(args[0]);System.load(args[1]);Path root=Path.of(args[2]);String phase=args[3];
+  Path original=root.resolve("selected.png");
+  if(phase.equals("create"))javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3,2,1),"png",original.toFile());
+  var held=new ArrayList<java.io.FileInputStream>();
+  if(phase.equals("reopen"))for(int i=0;i<24;i++)held.add(new java.io.FileInputStream(original.toFile()));
+  var resolver=new ContentResolver();
+  Context context=new Context(){
+   public String getPackageName(){return "org.macapk.synthetic";}
+   public Resources getResources(){return new Resources(null,null,null);}
+   public android.content.res.AssetManager getAssets(){return null;}
+   public Context getApplicationContext(){return this;}
+   public ClassLoader getClassLoader(){return getClass().getClassLoader();}
+   public java.io.File getFilesDir(){return root.toFile();}
+   public java.io.File getCacheDir(){return root.toFile();}
+   public java.io.File getDir(String name,int mode){return root.toFile();}
+   public ContentResolver getContentResolver(){return resolver;}
+  };
+  var provider=new MediaStoreProvider();var info=new ProviderInfo();info.authority=MediaStore.AUTHORITY;
+  provider.attachInfo(context,info);check(provider.onCreate(),"provider initialization");ContentProviderRegistry.register(info.authority,provider);
+  if(phase.equals("missing")){
+   try(var cursor=resolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,new String[]{"_id"},null,null,null)){check(cursor.getCount()==0,"missing reference remained visible");}
+   provider.shutdown();System.out.println("PASS: missing reference hidden without scanning");return;
+  }
+  byte[] bytes=Files.readAllBytes(original);String sha=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+  Object inode=Files.getAttribute(original,"unix:ino");var modified=Files.getLastModifiedTime(original);
+  int ordinary=NativeOs.open(original.toString(),0,0);check(ordinary>=0,"ordinary reader open failed");
+  String ordinaryAlias="/dev/fd/"+ordinary;
+  check(!DocumentPickerHandler.macapkIsSelectedMediaReference(ordinaryAlias),"ordinary descriptor treated as selected");
+  var ordinaryBitmap=android.graphics.BitmapFactory.decodeFile(ordinaryAlias);
+  check(ordinaryBitmap!=null&&ordinaryBitmap.getWidth()==3,"ordinary descriptor image stopped decoding");ordinaryBitmap.recycle();NativeOs.close(ordinary);
+  Uri item;
+  if(phase.equals("create")){
+   Path external=android.os.Environment.getExternalStorageDirectory().toPath();Files.createDirectories(external.resolve("DCIM"));
+   Path unselected=external.resolve("DCIM/unselected.png");Files.write(unselected,bytes);
+   var field=MediaStoreProvider.class.getDeclaredField("mDb");field.setAccessible(true);var db=(SQLiteDatabase)field.get(provider);
+   var old=new ContentValues();old.put("_data",unselected.toString());old.put("media_type",1);old.put("owner_package_name",context.getPackageName());db.insert("files",null,old);
+   try(var cursor=resolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,new String[]{"_id"},null,null,null)){check(cursor.getCount()==0,"unselected legacy row leaked");}
+   check(DocumentPickerHandler.importPickedMedia(context,null)==null,"cancel imported media");
+   item=DocumentPickerHandler.importPickedMedia(context,new String[]{original.toString()});check(item!=null,"selection did not produce URI");Files.writeString(root.resolve("selected-uri.txt"),item.toString());
+   check(!Files.exists(external.resolve("DCIM/Mac Imports")),"selection copied original into import library");
+  }else item=Uri.parse(Files.readString(root.resolve("selected-uri.txt")));
+  String alias;
+  try(var row=resolver.query(item,new String[]{"_data","width","height","mime_type","_display_name"},null,null,null)){
+   check(row.moveToFirst(),"selected reference hidden");alias=row.getString(0);
+   check(alias.startsWith("/dev/fd/"),"original path exposed instead of read-only alias");
+   check(row.getInt(1)==3&&row.getInt(2)==2&&row.getString(3).equals("image/png")&&row.getString(4).equals("selected.png"),"selected metadata");
+  }
+  Path reference=Path.of(alias);check(reference.toFile().isFile(),"alias is not a regular file to Java");
+  check(DocumentPickerHandler.macapkIsSelectedMediaReference(alias),"selected descriptor missing registry membership");
+  check(Arrays.equals(bytes,Files.readAllBytes(reference)),"alias read changed bytes");
+  int anchor=Integer.parseInt(alias.substring(8));check(NativeOs.lseek(anchor,7,0)==7,"could not offset anchor for decode test");
+  for(int repeat=0;repeat<3;repeat++){
+   var bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+   android.graphics.BitmapFactory.decodeFile(alias,bounds);check(bounds.outWidth==3&&bounds.outHeight==2,"repeated alias bounds decode failed");
+   var bitmap=android.graphics.BitmapFactory.decodeFile(alias);check(bitmap!=null&&bitmap.getWidth()==3&&bitmap.getHeight()==2,"repeated alias raster decode failed");bitmap.recycle();
+   check(NativeOs.lseek(anchor,0,1)==7,"SDK decoder changed anchor offset");
+  }
+  if(phase.equals("create"))Files.writeString(root.resolve("old-alias.txt"),alias);
+  else check(!alias.equals(Files.readString(root.resolve("old-alias.txt"))),"restart test did not exercise a changed descriptor");
+  for(String mode:new String[]{"w","wt","wa","rw","rwt"})denied(()->resolver.openFileDescriptor(item,mode));
+  denied(()->new java.io.RandomAccessFile(reference.toFile(),"rw"));
+  denied(()->new java.io.FileOutputStream(reference.toFile(),false));
+  denied(()->new java.io.FileOutputStream(reference.toFile(),true));
+  denied(()->ParcelFileDescriptor.open(reference.toFile(),ParcelFileDescriptor.MODE_READ_WRITE));
+  denied(()->Files.delete(reference));denied(()->Files.move(reference,root.resolve("renamed.png")));
+  for(int flags:new int[]{1,2,1|512,1|1024})check(NativeOs.open(alias,flags,0600)<0,"native write open succeeded");
+  int fd=Integer.parseInt(alias.substring(8));check(NativeOs.ftruncate(fd,0)<0,"native truncate succeeded");
+  check(NativeOs.write(fd,new byte[]{1},0,1)<0,"native write succeeded");
+  try(var stream=resolver.openInputStream(item)){check(Arrays.equals(bytes,stream.readAllBytes()),"provider read failed");}
+  check(sha.equals(HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(original)))),"original SHA changed");
+  check(inode.equals(Files.getAttribute(original,"unix:ino"))&&modified.equals(Files.getLastModifiedTime(original)),"original inode or time changed");
+  check(provider.delete(item,null,null)==0,"provider deleted selected original");
+  if(phase.equals("reopen")){
+   Files.delete(original); // Simulate the owner removing this synthetic source after selection.
+   check(DocumentPickerHandler.macapkIsSelectedMediaReference(alias),"removed selected reference lost registry identity");
+   check(android.graphics.BitmapFactory.decodeFile(alias)==null,"removed selected reference fell back to stale anchor bytes");
+  }
+  provider.shutdown();for(var file:held)file.close();
+  System.out.println("PASS: "+phase+"; selected-only; no-copy; same original inode/SHA/time; provider and Java/native alias writes/truncate/delete/rename denied");
+ }
+}
+'''
+
+
+def run(args, **kwargs):
+    subprocess.run([str(arg) for arg in args], check=True, timeout=120, **kwargs)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", required=True, type=Path)
+    parser.add_argument("--jdk-home", required=True, type=Path)
+    parser.add_argument("--work-root", required=True, type=Path)
+    options = parser.parse_args()
+    source, jdk = options.source.resolve(), options.jdk_home.resolve()
+    options.work_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="selected-reference-", dir=options.work_root) as temporary:
+        root = Path(temporary)
+        (root / "bridge.mm").write_text(BRIDGE)
+        (root / "SelectedMediaReferenceTest.java").write_text(JAVA)
+        (root / "classes").mkdir()
+        (root / "data").mkdir()
+        includes = ["-I" + str(jdk / "include"), "-I" + str(jdk / "include/darwin")]
+        run(["clang++", "-dynamiclib", "-std=c++17", *includes, "-I" + str(source / "runtime/include"),
+             source / "runtime/src/native_sqlite.cpp", "-lsqlite3", "-framework", "CoreFoundation", "-o", root / "sqlite.dylib"])
+        run(["clang++", "-dynamiclib", "-std=c++17", "-fobjc-arc", "-Wno-deprecated-declarations", *includes,
+             source / "runtime/src/document_picker.mm", source / "runtime/src/native_os.cpp", root / "bridge.mm",
+             "-framework", "AppKit", "-framework", "UniformTypeIdentifiers", "-framework", "AVFoundation",
+             "-framework", "CoreMedia", "-framework", "ImageIO", "-lcompression", "-o", root / "picker.dylib"])
+        classpath = str(source / "runtime/build/lib/android-framework.jar") + ":" + str(source / "runtime/build/lib/macapk-loader.jar")
+        run([jdk / "bin/javac", "-cp", classpath, "-d", root / "classes",
+             source / "runtime/java/com/macapk/loader/NativeOs.java", source / "runtime/java/android/provider/MediaStoreProvider.java",
+             source / "runtime/java/com/macapk/loader/DocumentPickerHandler.java", source / "runtime/java/android/graphics/BitmapFactory.java",
+             root / "SelectedMediaReferenceTest.java"])
+        env = dict(os.environ, MACAPK_LOG_LEVEL="99", MACAPK_ANDROID_ROOT=str(root / "android"), MACAPK_MEDIASTORE_ACCESS="0")
+        for phase in ("create", "reopen", "missing"):
+            if phase == "missing":
+                (root / "data/selected.png").unlink(missing_ok=True)
+            run([jdk / "bin/java", "-Djava.awt.headless=true", "-cp", str(root / "classes") + ":" + classpath,
+                 "com.macapk.loader.SelectedMediaReferenceTest", root / "sqlite.dylib", root / "picker.dylib", root / "data", phase], env=env)
+
+
+if __name__ == "__main__":
+    main()

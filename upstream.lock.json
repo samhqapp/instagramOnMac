@@ -9,6 +9,10 @@
     {
       "path": "patches/0001-instagram-macos-runtime.patch",
       "sha256": "768468dc28f3a01627c525452db0499d8cb6cbf3e87d59c67b62abcac6fcbe48"
+    },
+    {
+      "path": "patches/0002-selected-media-and-editor.patch",
+      "sha256": "e9ba2f3b9eb45fa60e74166f8432e375ece2e13399e5d3d6393d70d45fba95d7"
     }
   ]
 }
