@@ -49,6 +49,10 @@
     {
       "path": "patches/0011-compact-creation-mode-bar.patch",
       "sha256": "0f3c42d444a0fa1250a83b8d78a1714bd0a95afca9fcc08e9deff8c948931aa4"
+    },
+    {
+      "path": "patches/0012-selected-gallery-models.patch",
+      "sha256": "0782acef72a23f46496e8082c464196a5b43ee4c8421da85527ad5b38ca5776c"
     }
   ]
 }
