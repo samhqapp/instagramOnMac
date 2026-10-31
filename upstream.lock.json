@@ -141,6 +141,10 @@
     {
       "path": "patches/0034-drive-surface-lifetimes-from-view-visibility.patch",
       "sha256": "8cfe44aa9afdaf267211e3c2a2143b38fbeaf36694eeec7fdda9575240100b30"
+    },
+    {
+      "path": "patches/0035-honor-existing-browse-test-paths.patch",
+      "sha256": "dba3457bc683e7c98717be91bc3b9a5038fb7c7c560fb93c0af8916d7084ddf6"
     }
   ]
 }
