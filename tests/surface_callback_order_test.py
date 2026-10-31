@@ -14,7 +14,7 @@ public class CallbackOrderContract{
  static SurfaceView view()throws Exception{
   var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);var u=(sun.misc.Unsafe)f.get(null);SurfaceView view=(SurfaceView)u.allocateInstance(SurfaceView.class);
   Class<?> type=Class.forName("android.view.SurfaceView$SurfaceHolderImpl");var ctor=type.getDeclaredConstructor(SurfaceView.class);ctor.setAccessible(true);Object holder=ctor.newInstance(view);
-  set(SurfaceView.class,view,"holder",holder);set(SurfaceView.class,view,"holderSurfaceCreatedFired",true);set(View.class,view,"macapkAttached",true);set(View.class,view,"visibility",View.VISIBLE);
+  set(SurfaceView.class,view,"holder",holder);set(SurfaceView.class,view,"holderSurfaceCreatedFired",true);set(View.class,view,"macapkAttached",true);set(View.class,view,"visibility",View.VISIBLE);set(View.class,view,"right",774);set(View.class,view,"bottom",1376);
   ((SurfaceHolder)holder).setFixedSize(774,1376);return view;
  }
  static void drain()throws Exception{var method=MessageQueue.class.getDeclaredMethod("macapkPollDue");method.setAccessible(true);for(int i=0;i<100;i++){Message message=(Message)method.invoke(Looper.getMainLooper().getQueue());if(message==null)break;message.getTarget().dispatchMessage(message);}Handler.drainGlobal();}

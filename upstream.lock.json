@@ -137,6 +137,10 @@
     {
       "path": "patches/0033-hide-detached-control-with-owner-token.patch",
       "sha256": "7acae9db89ca8f1ddcdb38941ca2a9da6b42dfc7ac1f14bd5fb3a9f454dae0b7"
+    },
+    {
+      "path": "patches/0034-drive-surface-lifetimes-from-view-visibility.patch",
+      "sha256": "8cfe44aa9afdaf267211e3c2a2143b38fbeaf36694eeec7fdda9575240100b30"
     }
   ]
 }
