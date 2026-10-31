@@ -69,6 +69,10 @@
     {
       "path": "patches/0016-compressed-video-extractor.patch",
       "sha256": "e0706c640f49358807fac33e607a5c7e6d9e6eb8817d07b614faf6d48b86631b"
+    },
+    {
+      "path": "patches/0017-cache-selected-mov-as-mp4.patch",
+      "sha256": "f3ece06234103dc5bbf88902100cc5116f80d3d1b843c4f9aeb7d88bcbcc2ddc"
     }
   ]
 }
