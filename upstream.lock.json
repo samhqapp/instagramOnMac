@@ -61,6 +61,10 @@
     {
       "path": "patches/0014-selected-media-readiness.patch",
       "sha256": "e2f569fc2cdff97c02dba0d19534fdb8cd94e9c6714c803af9efb1e4a19fdbb0"
+    },
+    {
+      "path": "patches/0015-content-media-extractor.patch",
+      "sha256": "2b37adaadd87a13c55cdda3e9349a34b36197c1f1881cf4deaa229311e386000"
     }
   ]
 }
