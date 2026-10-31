@@ -12,8 +12,8 @@ from surface_visibility_lifecycle_test import NATIVE
 
 HC4 = r'''package X;
 public final class HC4 implements Owx {
- public Object A09,A08,A0A;public int received;public android.view.Surface surface;
- public void G3D(android.view.Surface s,int w,int h){received++;surface=s;A09=new Object();}
+ public Object A09,A08,A0A;public int received;public android.view.Surface surface;public boolean initializationReady=true;
+ public void G3D(android.view.Surface s,int w,int h){if(!initializationReady)return;received++;surface=s;A09=new Object();}
  public void G38(int w,int h){}public void G3I(){}public void G3f(){}
 }'''
 
@@ -31,7 +31,7 @@ public class LatePreviewContract {
    synchronized(getClassLoadingLock(name)){Class<?> found=findLoadedClass(name);if(found==null)try(var in=jar.getInputStream(jar.getJarEntry(name.replace('.','/')+".class"))){byte[] raw=in.readAllBytes();byte[] bytes=rewrite?ClassFileRewriter.maybeRewrite(raw,name).bytes:raw;found=defineClass(name,bytes,0,bytes.length);}catch(Exception e){throw new ClassNotFoundException(name,e);}if(resolve)resolveClass(found);return found;}
   }
  }
- static void drain()throws Exception{var p=MessageQueue.class.getDeclaredMethod("macapkPollDue");p.setAccessible(true);for(int i=0;i<100;i++){Message m=(Message)p.invoke(Looper.getMainLooper().getQueue());if(m==null)break;m.getTarget().dispatchMessage(m);}Handler.drainGlobal();}
+ static int drain()throws Exception{var p=MessageQueue.class.getDeclaredMethod("macapkPollDue");p.setAccessible(true);int count=0;for(int i=0;i<100;i++){Message m=(Message)p.invoke(Looper.getMainLooper().getQueue());if(m==null)break;count++;m.getTarget().dispatchMessage(m);}Handler.drainGlobal();return count;}
  static SurfaceView view(){SurfaceView v=new SurfaceView(new android.app.Activity());v.layout(0,0,774,1376);v.macapkDispatchAttachedToWindow();return v;}
  static void converge(SurfaceView v)throws Exception{SurfaceView.class.getMethod("macapkConvergeViewSurfaceLifecycle").invoke(v);drain();}
  static Object adapter(Class<?> c,SurfaceView v)throws Exception{return c.getConstructor(SurfaceView.class).newInstance(v);}
@@ -49,7 +49,10 @@ public class LatePreviewContract {
   X.HC4 hidden=new X.HC4();v.setVisibility(View.INVISIBLE);join(c,a,hidden);drain();check(hidden.received==0,"hidden renderer received handoff");
   SurfaceView pending=view();Object before=adapter(c,pending);X.HC4 normal=new X.HC4();join(c,before,normal);converge(pending);check(normal.received==1,"normal pending callback handoff count="+normal.received);
   SurfaceView existing=view();existing.getHolder().addCallback(new SurfaceHolder.Callback(){public void surfaceCreated(SurfaceHolder h){}public void surfaceChanged(SurfaceHolder h,int f,int w,int t){}public void surfaceDestroyed(SurfaceHolder h){}});converge(existing);Object queued=adapter(c,existing);X.HC4 queuedNormal=new X.HC4();join(c,queued,queuedNormal);drain();check(queuedNormal.received==1,"already queued holder callback duplicated handoff="+queuedNormal.received);
-  app.jar.close();System.out.println("PASS actual CcF ready-before-late-registration, owner turn, exactly once, removal, hidden and existing/pending renderer guards");
+  SurfaceView earlyView=view();earlyView.setVisibility(View.INVISIBLE);Object early=adapter(c,earlyView);X.HC4 retry=new X.HC4();retry.initializationReady=false;join(c,early,retry);drain();check(retry.received==0,"early registration initialized without visible surface");
+  earlyView.setVisibility(View.VISIBLE);converge(earlyView);check(retry.received==0&&retry.A09==null,"fixture did not preserve first uninitialized handoff");
+  retry.initializationReady=true;for(int i=0;i<100;i++)join(c,early,retry);check(retry.received==0,"repeat ensure ran inline");int jobs=drain();check(retry.received==1,"same registered renderer never retried after initial unready handoff");check(jobs<=4,"repeated ensure grew pending owner jobs");join(c,early,retry);drain();check(retry.received==1,"initialized renderer received repeated retry");
+  app.jar.close();System.out.println("PASS actual CcF late and repeated registration, bounded owner jobs, exactly once, removal, hidden and existing/pending renderer guards");
  }
 }'''
 

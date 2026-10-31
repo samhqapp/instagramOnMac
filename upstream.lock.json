@@ -149,6 +149,10 @@
     {
       "path": "patches/0036-deliver-current-surface-to-late-preview-consumer.patch",
       "sha256": "b072d86b4e254ac3ec1f74a85b3c878bd0a28c07c9ec08f1f3cda3bcd57fe1ee"
+    },
+    {
+      "path": "patches/0037-ensure-uninitialized-preview-consumer-on-registration.patch",
+      "sha256": "cb64f1263a34bf59c43643bdcafee67aa7d93d03d1f32d4b289599a3ac89e0d2"
     }
   ]
 }
