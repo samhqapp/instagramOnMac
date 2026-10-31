@@ -89,6 +89,10 @@
     {
       "path": "patches/0021-preserve-selected-descriptor-canonical-paths.patch",
       "sha256": "5ff9caff3cdc6f4a54accaa2411c426402303eaa2846ca73d86919ba3092e680"
+    },
+    {
+      "path": "patches/0022-report-reclaimable-available-memory.patch",
+      "sha256": "9ab6916cad75da87a44eb030f6fce7aa1db63f0e4723e4eb6cbe89c6d7bb5849"
     }
   ]
 }
