@@ -22,6 +22,20 @@ import java.nio.*;import java.nio.file.*;import java.util.*;
 public class ContentExtractorContract {
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  static byte[] sample(MediaExtractor e){ByteBuffer b=ByteBuffer.allocate(262144);int n=e.readSampleData(b,0);check(n>0,"native sample missing");return Arrays.copyOf(b.array(),n);}
+ static void preparePlayer(Context context,Uri source,String alias,boolean content)throws Exception{
+  var done=new java.util.concurrent.CountDownLatch(1);var result=new java.util.concurrent.atomic.AtomicReference<Throwable>();
+  Thread owner=new Thread(()->{try{
+   android.os.Looper.prepare();android.os.Looper loop=android.os.Looper.myLooper();android.os.Handler handler=new android.os.Handler(loop);MediaPlayer player=new MediaPlayer();
+   Runnable finish=()->{player.release();loop.quit();done.countDown();};
+   player.setOnPreparedListener(p->{try{check(Thread.currentThread().getName().equals("owned-player-owner"),"prepared callback used wrong owner");check(p.getVideoWidth()==64&&p.getVideoHeight()==48&&p.getDuration()>0,"prepared dimensions/duration missing");}catch(Throwable failure){result.set(failure);}finally{finish.run();}});
+   player.setOnErrorListener((p,what,extra)->{result.set(new AssertionError("native prepare returned error "+what));finish.run();return true;});
+   if(content)player.setDataSource(context,source);else player.setDataSource(alias);
+   player.prepareAsync();handler.postDelayed(()->{result.compareAndSet(null,new AssertionError("native prepare callback timed out"));finish.run();},10000);
+   android.os.Looper.loop();
+  }catch(Throwable failure){result.set(failure);done.countDown();}},"owned-player-owner");owner.setDaemon(true);owner.start();
+  check(done.await(11,java.util.concurrent.TimeUnit.SECONDS),"player owner did not exit");owner.join(1000);if(result.get()!=null)throw new AssertionError(content?"content MediaPlayer preparation failed":"alias MediaPlayer preparation failed",result.get());
+  System.out.println(content?"PASS real MediaPlayer content URI prepares with dimensions on owner looper":"PASS real MediaPlayer selected alias prepares with dimensions on owner looper");
+ }
  static void decode(Context context,Uri source,boolean video)throws Exception{
   MediaExtractor input=new MediaExtractor();input.setDataSource(context,source,null);int track=-1;
   for(int i=0;i<input.getTrackCount();i++)if(input.getTrackFormat(i).getString("mime").startsWith(video?"video/":"audio/")){track=i;break;}
@@ -51,6 +65,7 @@ public class ContentExtractorContract {
   MediaStoreProvider provider=new MediaStoreProvider();ProviderInfo info=new ProviderInfo();info.authority="media";provider.attachInfo(context,info);check(provider.onCreate(),"provider setup");ContentProviderRegistry.register("media",provider);
   Uri selected=DocumentPickerHandler.importPickedMedia(context,new String[]{original.toString()});check(selected!=null,"owned selection missing");String alias;
   try(var row=resolver.query(selected,new String[]{"_data"},null,null,null)){check(row.moveToFirst(),"owned row missing");alias=row.getString(0);}
+  if(args.length>2&&args[2].equals("player")){preparePlayer(context,selected,alias,false);preparePlayer(context,selected,alias,true);provider.shutdown();return;}
   int anchor=Integer.parseInt(alias.substring(8));check(NativeOs.lseek(anchor,7,0)==7,"anchor setup");
   MediaExtractor file=new MediaExtractor();file.setDataSource(original.toString());int tracks=file.getTrackCount();check(tracks>0,"ordinary MOV has no native tracks");
   MediaFormat format=file.getTrackFormat(0);file.selectTrack(0);byte[] expected=sample(file);long time=file.getSampleTime();file.release();
@@ -98,6 +113,7 @@ def main():
     for flag in ("source", "jdk-home", "work-root"):
         p.add_argument("--"+flag, required=True, type=Path)
     p.add_argument("--source-overlay", action="store_true")
+    p.add_argument("--player-only",action="store_true",help="Check real prepareAsync alias/content APIs without extractor assertions")
     p.add_argument("--ffmpeg", default=shutil.which("ffmpeg"))
     p.add_argument("--libvpx-prefix",type=Path)
     a=p.parse_args()
@@ -121,7 +137,8 @@ def main():
         if a.source_overlay:files.extend([runtime/"java/android/media/MediaExtractor.java",runtime/"java/com/macapk/loader/NativeMedia.java"])
         run([a.jdk_home/"bin/javac","-cp",cp,"-d",root,*files])
         env=dict(os.environ,MACAPK_LOG_LEVEL="99",MACAPK_ANDROID_ROOT=str(root/"android"),MACAPK_PHOTOKIT="0",MACAPK_MEDIASTORE_ACCESS="0")
-        run([a.jdk_home/"bin/java","--add-opens=java.base/java.io=ALL-UNNAMED","-Djava.awt.headless=true","-cp",str(root)+os.pathsep+cp,"com.macapk.loader.ContentExtractorContract",root/"backend.dylib",root],env=env)
+        mode=["player"] if a.player_only else []
+        run([a.jdk_home/"bin/java","--add-opens=java.base/java.io=ALL-UNNAMED","-Djava.awt.headless=true","-cp",str(root)+os.pathsep+cp,"com.macapk.loader.ContentExtractorContract",root/"backend.dylib",root,*mode],env=env)
 
 
 if __name__=="__main__":main()
