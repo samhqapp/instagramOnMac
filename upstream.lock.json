@@ -85,6 +85,10 @@
     {
       "path": "patches/0020-publish-vulkan-policy-before-guest-load.patch",
       "sha256": "9e8699665ed36b1442988b254a5bd6a197e0201d2f9e08a4153a42800f27b18b"
+    },
+    {
+      "path": "patches/0021-preserve-selected-descriptor-canonical-paths.patch",
+      "sha256": "5ff9caff3cdc6f4a54accaa2411c426402303eaa2846ca73d86919ba3092e680"
     }
   ]
 }

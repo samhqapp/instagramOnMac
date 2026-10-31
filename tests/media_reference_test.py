@@ -55,7 +55,34 @@ public final class SelectedMediaReferenceTest {
   byte[] changed=raw.clone();changed[5]^=1;
   check(!new String(ClassFileRewriter.maybeRewrite(changed,name).bytes,java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker),"changed class fingerprint was patched");
  }
+ public static class CanonicalClient {
+  public static String path(java.io.File file)throws Exception{return file.getCanonicalPath();}
+  public static java.io.File file(java.io.File file)throws Exception{return file.getCanonicalFile();}
+ }
+ static void selectedCanonical(String alias,Path original)throws Exception{
+  String name=CanonicalClient.class.getName();byte[] raw;
+  try(var input=CanonicalClient.class.getResourceAsStream("SelectedMediaReferenceTest$CanonicalClient.class")){raw=input.readAllBytes();}
+  byte[] rewritten=ClassFileRewriter.maybeRewrite(raw,name).bytes;
+  class Isolated extends ClassLoader {Isolated(){super(SelectedMediaReferenceTest.class.getClassLoader());}Class<?> define(){return defineClass(name,rewritten,0,rewritten.length);}}
+  Class<?> client=new Isolated().define();
+  var path=client.getMethod("path",java.io.File.class);var file=client.getMethod("file",java.io.File.class);
+  java.io.File reference=new java.io.File(alias);
+  check(alias.equals(path.invoke(null,reference)),"selected canonical path lost descriptor capability");
+  java.io.File canonical=(java.io.File)file.invoke(null,reference);
+  check(alias.equals(canonical.getPath())&&canonical.isFile(),"selected canonical File is unavailable");
+  try(var fresh=DocumentPickerHandler.macapkOpenSelectedMedia(canonical.getPath())){check(fresh.getStatSize()==Files.size(original),"canonical selected source changed");}
+  java.io.File ordinary=original.getParent().resolve(".").resolve(original.getFileName()).toFile();
+  check(ordinary.getCanonicalPath().equals(path.invoke(null,ordinary)),"ordinary canonical path changed");
+  check(ordinary.getCanonicalFile().equals(file.invoke(null,ordinary)),"ordinary canonical File changed");
+  int ordinaryFd=NativeOs.open(original.toString(),0,0);check(ordinaryFd>=0,"ordinary descriptor failed");
+  try{
+   java.io.File other=new java.io.File("/dev/fd/"+ordinaryFd);
+   check(!DocumentPickerHandler.macapkIsSelectedMediaReference(other.getPath()),"ordinary FD registered");
+   check(other.getCanonicalPath().equals(path.invoke(null,other)),"unregistered canonical FD changed");
+  }finally{NativeOs.close(ordinaryFd);}
+ }
  static void selectedMetadata(String appClasses,Uri uri,String alias,Path original)throws Exception{
+  selectedCanonical(alias,original);
   check(alias.equals(MediaStoreProvider.macapkSelectedPathForUri(uri)),"selected URI did not resolve to read-only alias");
   long selectedId=ContentUris.parseId(uri);
   for(String wrong:new String[]{"content://media/external/video/media/"+selectedId,"content://media/internal/images/media/"+selectedId,"content://media/unknown/images/media/"+selectedId}){
@@ -81,6 +108,15 @@ public final class SelectedMediaReferenceTest {
   catch(java.io.IOException expectedFailure){check("owned metadata failure".equals(expectedFailure.getMessage()),"native cause changed");}
   catch(Throwable unexpected){throw new RuntimeException(unexpected);}finally{com.facebook.ffmpeg.FFMpegMediaMetadataRetriever.fail=false;}
   if(appClasses==null)return;
+  Class<?> factory=Class.forName("X.3TX");
+  Object rebuilt=factory.getMethod("A05",java.io.File.class).invoke(factory.getConstructor().newInstance(),new java.io.File(alias));
+  check(rebuilt.getClass().getField("A0A").getInt(rebuilt)==3,"actual video factory lost numeric descriptor video type");
+  check(alias.equals(rebuilt.getClass().getField("A0e").get(rebuilt)),"actual video factory changed descriptor source");
+  byte[] importRaw;try(var jar=new java.util.jar.JarFile(appClasses);var in=jar.getInputStream(jar.getJarEntry("X/LQe.class"))){importRaw=in.readAllBytes();}
+  byte[] importPatched=ClassFileRewriter.maybeRewrite(importRaw,"X.LQe").bytes;
+  check(new String(importPatched,java.nio.charset.StandardCharsets.ISO_8859_1).contains("macapkCanonicalSelectedPath"),"actual importer canonical callsite not routed");
+  class VerifiedImport extends ClassLoader{VerifiedImport(){super(SelectedMediaReferenceTest.class.getClassLoader());}Class<?> define(){return defineClass("X.LQe",importPatched,0,importPatched.length);}}
+  new VerifiedImport().define().getDeclaredMethods();
   for(String name:new String[]{"X.HBa","com.facebook.ffmpeg.FFMpegMediaMetadataRetriever"}){
    byte[] raw;try(var jar=new java.util.jar.JarFile(appClasses);var in=jar.getInputStream(jar.getJarEntry(name.replace('.','/')+".class"))){raw=in.readAllBytes();}
    byte[] patched=ClassFileRewriter.maybeRewrite(raw.clone(),name).bytes;
