@@ -52,6 +52,8 @@ For a first installation, app data defaults to `<external mount>/data/_custom/in
 
 Media browsing shows only files selected through Browse. It does not scan Photos or other folders. Selected originals stay in place and open through read-only handles; edits must use separate output files. Missing files disappear from the browser without a folder search. Existing imported files remain on disk but are hidden from this selected-file list.
 
+Selected MOV files use a cached MP4 for preview and editing. The cache uses the original file's identity, size, and modification time. Picking the unchanged file again reuses that MP4. Originals stay unchanged.
+
 ```sh
 python3 -B scripts/check_privacy.py
 python3 -B scripts/check_privacy.py --staged
