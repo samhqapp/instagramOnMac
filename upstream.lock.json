@@ -129,6 +129,10 @@
     {
       "path": "patches/0031-defer-surface-callbacks-until-setup-finishes.patch",
       "sha256": "4f03afbad61bc6a6a66aa99c04a5c23c0ed1cc59c6ec71ccf1507e5f085f7342"
+    },
+    {
+      "path": "patches/0032-bind-surfaces-to-surface-control-producers.patch",
+      "sha256": "3087dee80fc31cac8ed6f958651ac5eb70340b8aa36fbd300770bb5bd06a30a8"
     }
   ]
 }
