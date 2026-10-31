@@ -37,6 +37,10 @@
     {
       "path": "patches/0008-selected-media-mime.patch",
       "sha256": "fa419f5faf67103111e27941a47a295a89a9422e75c72d8cc63855f476d31756"
+    },
+    {
+      "path": "patches/0009-external-video-textures.patch",
+      "sha256": "ceb54e23683588ff86adf0f7923fd4712a9f45fea60da464e87ed8991bad08de"
     }
   ]
 }
