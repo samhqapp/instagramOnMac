@@ -73,6 +73,10 @@
     {
       "path": "patches/0017-cache-selected-mov-as-mp4.patch",
       "sha256": "f3ece06234103dc5bbf88902100cc5116f80d3d1b843c4f9aeb7d88bcbcc2ddc"
+    },
+    {
+      "path": "patches/0018-gallery-video-preparation.patch",
+      "sha256": "7d3529a6995b1b250ff639b85d57807cc61fca663891c6776a31d061f73b8cf7"
     }
   ]
 }
