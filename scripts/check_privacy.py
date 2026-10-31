@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +17,7 @@ FORBIDDEN_PARTS = {".cache", "cache", "build", "dist", "downloads", "logs", "nod
 FORBIDDEN_SUFFIXES = {".apk", ".apkm", ".apks", ".xapk", ".ipa", ".dmg", ".jar", ".class", ".dylib", ".p12", ".pfx", ".pem", ".key", ".db", ".sqlite", ".sqlite3", ".log", ".mov", ".mp4", ".png", ".jpg", ".jpeg", ".zip", ".gz", ".xz"}
 ALLOWED_SUFFIXES = {".py", ".sh", ".md", ".json", ".txt", ".patch", ".diff", ".yml", ".yaml"}
 ALLOWED_NAMES = {".gitignore", ".gitattributes", "instagram-on-mac", "LICENSE"}
+PUBLIC_COVER = "assets/cover.svg"
 PATTERNS = {
     "private key": re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----"),
     "access token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16})\b"),
@@ -47,7 +49,7 @@ def personal_markers() -> set[str]:
 def inspect_file(path: str, data: bytes, markers: set[str]) -> list[str]:
     relative = Path(path)
     errors = []
-    if relative.name not in ALLOWED_NAMES and relative.suffix.lower() not in ALLOWED_SUFFIXES:
+    if path != PUBLIC_COVER and relative.name not in ALLOWED_NAMES and relative.suffix.lower() not in ALLOWED_SUFFIXES:
         errors.append("file is outside the source-only allowlist")
     if FORBIDDEN_PARTS.intersection(relative.parts) or relative.suffix.lower() in FORBIDDEN_SUFFIXES or relative.name.startswith(".env"):
         errors.append("private or generated file type")
@@ -58,6 +60,24 @@ def inspect_file(path: str, data: bytes, markers: set[str]) -> list[str]:
         content = data.decode("utf-8")
     except UnicodeDecodeError:
         return [*errors, "non-text file"]
+    if path == PUBLIC_COVER:
+        # The only public artwork is plain vector text and geometry, never embedded media.
+        tags = {"svg", "rect", "line", "text", "tspan", "g", "title", "desc"}
+        attributes = {"width", "height", "viewBox", "x", "y", "x1", "x2", "y1", "y2",
+                      "fill", "stroke", "stroke-width", "stroke-dasharray", "font-family",
+                      "font-size", "font-weight", "letter-spacing", "text-anchor", "role"}
+        try:
+            root = ET.fromstring(content)
+            if "<!" in content or root.tag != "{http://www.w3.org/2000/svg}svg":
+                raise ValueError
+            for element in root.iter():
+                if element.tag not in {"{http://www.w3.org/2000/svg}" + tag for tag in tags}:
+                    raise ValueError
+                if any(key not in attributes or re.search(r"(?i)url\s*\(|https?:|data:|file:", value)
+                       for key, value in element.attrib.items()):
+                    raise ValueError
+        except (ET.ParseError, ValueError):
+            errors.append("cover must contain only inert vector text and geometry")
     for label, pattern in PATTERNS.items():
         if pattern.search(content):
             errors.append(label)
@@ -94,11 +114,14 @@ def main() -> int:
             continue
         data = result.stdout if result is not None else path.read_bytes()
         failures.extend((name, error) for error in inspect_file(name, data, markers))
-    history = git("log", "--all", "--format=%an <%ae>%n%cn <%ce>")
+    history = git("log", "--all", "--format=%an <%ae>%n%cn <%ce>%n%B")
     if history.returncode == 0:
         content = history.stdout.decode("utf-8", "replace")
         if any(marker.casefold() in content.casefold() for marker in markers):
             failures.append((".git history", "local personal identifier in commit metadata"))
+        for label, pattern in PATTERNS.items():
+            if pattern.search(content):
+                failures.append((".git history", label + " in commit metadata or message"))
         for line in git("rev-list", "--objects", "--all").stdout.splitlines():
             object_id, separator, name = line.partition(b" ")
             if not separator:

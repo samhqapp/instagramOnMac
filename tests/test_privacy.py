@@ -15,6 +15,20 @@ spec.loader.exec_module(privacy)
 
 
 class PrivacyTests(unittest.TestCase):
+    def test_public_cover_accepts_only_inert_vector_art(self):
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><text x="0">Source only</text></svg>'
+        self.assertFalse(privacy.inspect_file("assets/cover.svg", svg, set()))
+        self.assertTrue(privacy.inspect_file("private/capture.svg", svg, set()))
+        for payload in (
+            b'<script>run()</script>',
+            b'<image href="data:image/png;base64,cHJpdmF0ZQ=="/>',
+            b'<text onclick="run()">Click</text>',
+            b'<rect fill="url(https://example.invalid/image)"/>',
+            b'<foreignObject/>',
+        ):
+            unsafe = b'<svg xmlns="http://www.w3.org/2000/svg">' + payload + b'</svg>'
+            self.assertTrue(privacy.inspect_file("assets/cover.svg", unsafe, set()))
+
     def test_source_only_allowlist(self):
         for name in ("photo.heic", "movie.m4v", "key.p8", "capture.webp", "image.gif", "sign.mobileprovision", "bundle.xcarchive", "backup.cookies"):
             self.assertTrue(privacy.inspect_file(name, b"synthetic", set()), name)
@@ -88,6 +102,23 @@ class PrivacyTests(unittest.TestCase):
                 self.assertIn("symbolic link", output.getvalue())
             finally:
                 privacy.ROOT, sys.argv = original, arguments
+
+    def test_commit_messages_are_checked_without_printing_values(self):
+        result = subprocess.CompletedProcess([], 0, b"", b"")
+        secret = "ghp_" + "x" * 36
+
+        def command(*args):
+            if args[0] == "log":
+                return subprocess.CompletedProcess([], 0, ("Synthetic commit\n" + secret).encode(), b"")
+            return result
+
+        from unittest.mock import patch
+        with patch.object(privacy, "git", side_effect=command), patch.object(sys, "argv", ["check_privacy.py", "--staged"]):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(privacy.main(), 1)
+            self.assertIn("commit metadata or message", output.getvalue())
+            self.assertNotIn(secret, output.getvalue())
 
 
 if __name__ == "__main__":
