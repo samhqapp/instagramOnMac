@@ -21,6 +21,10 @@
     {
       "path": "patches/0004-editor-sqlite-transactions.patch",
       "sha256": "7d93d491eb8b6bf3b1cb362d59ebc34111b24523a23312d72b04b5068ed20f6b"
+    },
+    {
+      "path": "patches/0005-reuse-video-frame-buffers.patch",
+      "sha256": "4df3a6f6765bef01a4856918516381a7cc51012a8edcffb4632e2077e2890bca"
     }
   ]
 }
