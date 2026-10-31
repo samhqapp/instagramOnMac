@@ -105,6 +105,10 @@
     {
       "path": "patches/0025-encode-avc-from-egl-surfaces.patch",
       "sha256": "de6906b30dee45c2edfd383d01a3019b6b9ef4952d075e9632e9f876224d2165"
+    },
+    {
+      "path": "patches/0026-initialize-angle-thread-before-error-query.patch",
+      "sha256": "a380db7273e4b194c929592b3f423a3813a9270ee613a798bc178473aa0d1ddc"
     }
   ]
 }
