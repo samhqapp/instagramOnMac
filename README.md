@@ -15,7 +15,7 @@ You need Apple Silicon, macOS 26.4+, an external drive, and a local code-signing
 
 **Install with your coding agent:**
 
-> Install https://github.com/surajmandalcell/instagramOnMac using Instructions for Agents. Keep my app data safe and do not publish test posts.
+> Install https://github.com/samhqapp/instagramOnMac using Instructions for Agents. Keep my app data safe and do not publish test posts.
 
 <details>
 <summary>Install from the terminal</summary>
@@ -24,7 +24,7 @@ Install Xcode Command Line Tools first. Replace `/Volumes/Data` with your extern
 
 ```sh
 brew install cmake openjdk@21 capstone libpng libvpx python
-git clone https://github.com/surajmandalcell/instagramOnMac.git && cd instagramOnMac
+git clone https://github.com/samhqapp/instagramOnMac.git && cd instagramOnMac
 export INSTAGRAM_ON_MAC_CACHE="/Volumes/Data/instagram-on-mac-build"
 ./instagram-on-mac doctor --locked
 ./instagram-on-mac install --apk "/Volumes/Data/Instagram.xapk" --locked

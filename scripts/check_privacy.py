@@ -23,7 +23,7 @@ PUBLIC_COVER = "assets/cover.svg"
 PUBLIC_PNG_COVER = "assets/cover.png"
 PUBLIC_PNG_SHA256 = "517d9ed35afc3c8c93e79d32654c8fdd64a7a1ae451a7c37c0757a54d9442f10"
 HISTORICAL_PNG_SHA256 = {"cb966fe316de69c76a4afa0a17248159a7afec9779b9c461ac2d5179119a80b0"}
-PUBLIC_REPOSITORY = "https://github.com/surajmandalcell/instagramOnMac"
+PUBLIC_REPOSITORY = "https://github.com/samhqapp/instagramOnMac"
 PATTERNS = {
     "private key": re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----"),
     "access token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16})\b"),

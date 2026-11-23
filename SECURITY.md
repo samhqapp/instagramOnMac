@@ -4,7 +4,7 @@ This project is an experimental prerelease. It has no security support guarantee
 
 ## Report a vulnerability
 
-Use [GitHub's private vulnerability reporting](https://github.com/surajmandalcell/instagramOnMac/security/advisories/new) when it is available. If it is disabled, open a brief issue asking for a private reporting channel. Do not post exploit steps or private data publicly.
+Use [GitHub's private vulnerability reporting](https://github.com/samhqapp/instagramOnMac/security/advisories/new) when it is available. If it is disabled, open a brief issue asking for a private reporting channel. Do not post exploit steps or private data publicly.
 
 Do not include APK files, account names, credentials, session data, screenshots, media, logs, or local file paths in a report. Share only the affected version, a short impact description, and safe reproduction steps.
 
